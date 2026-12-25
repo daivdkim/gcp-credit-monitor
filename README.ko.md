@@ -13,7 +13,7 @@ BigQuery 결제 내보내기로 **Google Cloud(GCP) 크레딧 잔액**을, Cloud
   <img src="docs/screenshot-main-ko.png" alt="GCP 크레딧 모니터 (한국어)" width="428" />
 </p>
 <p align="center">
-  <img src="docs/screenshot-taskbar-en.png" alt="Windows 작업 표시줄 스트립 미리보기" width="240" />
+  <img src="docs/screenshot-taskbar-ko.png" alt="Windows 작업 표시줄 스트립 미리보기" width="240" />
 </p>
 
 ## 설치 및 시작하기
