@@ -1930,7 +1930,7 @@
         </div>
         <div class="startup-msg" id="startupMsg"></div>
 
-        <div class="setting-section-label" data-i18n="sec_console_budget">콘솔 · 예산 · 환율</div>
+        <div class="setting-section-label" data-i18n="sec_console_budget">콘솔 · 통화 · 예산</div>
         <div class="setting-group">
           <div class="setting-row">
             <div class="field">
@@ -1939,9 +1939,20 @@
             </div>
           </div>
           <div class="setting-row">
-            <div class="field-row">
+            <div class="field-row" style="grid-template-columns: 1fr 1fr 1fr;">
               <div class="field">
-                <label for="inBudget" data-i18n="lbl_budget">월 예산 (₩)</label>
+                <label for="inCurrency" data-i18n="lbl_currency">통화</label>
+                <select class="input" id="inCurrency" aria-label="Currency">
+                  <option value="auto" data-i18n="opt_currency_auto">자동</option>
+                  <option value="KRW">KRW (₩)</option>
+                  <option value="USD">USD ($)</option>
+                  <option value="EUR">EUR (€)</option>
+                  <option value="JPY">JPY (¥)</option>
+                  <option value="GBP">GBP (£)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="inBudget" id="lblBudget">월 예산 (₩)</label>
                 <input class="input mono" id="inBudget" type="number" step="any" />
               </div>
               <div class="field">
@@ -2068,9 +2079,11 @@
       lbl_taskbar_mode: "작업 표시줄에 표시",
       lbl_watch_downloads: "다운로드 폴더 CSV 자동 반영",
       lbl_startup: "Windows 시작 시 자동 실행",
-      sec_console_budget: "콘솔 · 예산 · 환율",
+      sec_console_budget: "콘솔 · 통화 · 예산",
       lbl_console_authuser: "GCP 콘솔 구글 계정 (선택 · 이메일 또는 인덱스)",
-      lbl_budget: "월 예산 (₩)",
+      lbl_currency: "통화",
+      opt_currency_auto: "자동",
+      lbl_budget_tpl: "월 예산 ({sym})",
       lbl_fx: "USD → KRW 환율",
       btn_cancel: "취소",
       btn_save: "저장 & 새로고침",
@@ -2152,9 +2165,11 @@
       lbl_taskbar_mode: "Show in Taskbar",
       lbl_watch_downloads: "Auto-sync CSV from Downloads",
       lbl_startup: "Run at Windows Startup",
-      sec_console_budget: "Console · Budget · FX",
+      sec_console_budget: "Console · Currency · Budget",
       lbl_console_authuser: "GCP Console Account (optional · email or index)",
-      lbl_budget: "Monthly Budget (₩)",
+      lbl_currency: "Currency",
+      opt_currency_auto: "Auto",
+      lbl_budget_tpl: "Monthly Budget ({sym})",
       lbl_fx: "USD → KRW Rate",
       btn_cancel: "Cancel",
       btn_save: "Save & Refresh",
@@ -2187,6 +2202,21 @@
     return raw;
   }
 
+  const CURRENCY_SYMBOLS = { KRW: "₩", USD: "$", EUR: "€", JPY: "¥", GBP: "£", CAD: "C$", AUD: "A$" };
+
+  function resolveBudgetSymbol() {
+    const sel = $("inCurrency");
+    const chosen = sel ? sel.value : "auto";
+    if (chosen && chosen !== "auto" && CURRENCY_SYMBOLS[chosen]) return CURRENCY_SYMBOLS[chosen];
+    if (currentState && currentState.currency_symbol) return currentState.currency_symbol;
+    return currentLang === "en" ? "$" : "₩";
+  }
+
+  function updateBudgetLabel() {
+    const lbl = $("lblBudget");
+    if (lbl) lbl.textContent = t("lbl_budget_tpl", { sym: resolveBudgetSymbol() });
+  }
+
   function applyLanguage(lang) {
     currentLang = (String(lang || "ko").toLowerCase() === "en") ? "en" : "ko";
     document.documentElement.lang = currentLang;
@@ -2200,6 +2230,7 @@
     document.querySelectorAll(".lang-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.lang === currentLang);
     });
+    updateBudgetLabel();
     const out = $("testOutput");
     if (out && out.className === "test-output") {
       const txt = out.textContent.trim();
@@ -2289,9 +2320,10 @@
     const active = list.filter((c) => c.status === "active");
     const ended = list.filter((c) => c.status !== "active");
 
+    const zeroSym = s.currency_symbol || (currentLang === "en" ? "$" : "₩");
     $("creditsSummaryPill").textContent = t("summary_pill", {
       n: s.active_credits_count ?? active.length,
-      amt: s.active_remaining_text || s.remaining_text || "₩0",
+      amt: s.active_remaining_text || s.remaining_text || (zeroSym + "0"),
     });
 
     const activeBox = $("activeCreditsList");
@@ -2602,8 +2634,10 @@
     $("inMonSec").value = c.monitoring_refresh_seconds ?? 180;
     $("inMonEnabled").checked = Boolean(c.monitoring_enabled ?? true);
 
+    $("inCurrency").value = c.currency || "auto";
     $("inBudget").value = cr.monthly_budget_limit ?? 1000;
     $("inFx").value = c.usd_to_krw ?? 1450;
+    updateBudgetLabel();
 
     const opPct = Math.round(Number(w.opacity ?? 1.0) * 100);
     $("inOpacity").value = opPct;
@@ -2627,6 +2661,7 @@
       bq_table: $("inBqTable").value.trim(),
       console_authuser: $("inConsoleAuthuser").value.trim(),
       language: currentLang,
+      currency: $("inCurrency").value || "auto",
       bq_refresh_minutes: Number($("inBqMin").value || 15),
       monitoring_enabled: $("inMonEnabled").checked,
       monitoring_refresh_seconds: Number($("inMonSec").value || 180),
@@ -3043,6 +3078,10 @@
   $("inWatchDownloads").addEventListener("change", (e) => {
     const b = api();
     if (b) b.toggle_watch_downloads(Boolean(e.target.checked));
+  });
+
+  $("inCurrency").addEventListener("change", () => {
+    updateBudgetLabel();
   });
 
   $("inStartup").addEventListener("change", async (e) => {

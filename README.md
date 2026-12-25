@@ -153,6 +153,7 @@ Settings are persisted locally in `config.json` (project folder when running fro
 | `bq_location` | `string` | `""` | BigQuery dataset region (e.g., `asia-northeast3`) |
 | `console_authuser` | `string` | `""` | Optional Google account email/index for `?authuser=` console links |
 | `language` | `"ko" \| "en"` | `"ko"` | Live UI, taskbar, tray, and message language |
+| `currency` | `"auto" \| "KRW" \| "USD" \| "EUR" \| "JPY" \| "GBP"` | `"auto"` | Auto-detects from BigQuery/CSV (defaults to `USD` in EN / `KRW` in KO DEMO) |
 | `bq_refresh_minutes` | `int` | `15` | Clamped to `5..1440` |
 | `monitoring_enabled` | `bool` | `true` | Enable/disable Vertex AI Cloud Monitoring polling |
 | `monitoring_refresh_seconds` | `int` | `60` | Clamped to `60..3600` |

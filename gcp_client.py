@@ -17,6 +17,8 @@ from typing import Any
 import httpx
 import jwt
 
+from config import detect_currency_from_text, normalize_currency_code
+
 KST = timezone(timedelta(hours=9))
 DEFAULT_TOKEN_URI = "https://oauth2.googleapis.com/token"
 SCOPES = (
@@ -361,8 +363,11 @@ def parse_gcp_credits_csv(csv_text: str) -> list[dict[str, Any]]:
         if not row or not any(str(v or "").strip() for v in row.values()):
             continue
         raw_name = str(row.get(col_name or "") or "").strip()
-        orig = _parse_money_amount(row.get(col_orig or "") or "")
-        rem = _parse_money_amount(row.get(col_rem or "") or "")
+        raw_orig = str(row.get(col_orig or "") or "")
+        raw_rem = str(row.get(col_rem or "") or "")
+        orig = _parse_money_amount(raw_orig)
+        rem = _parse_money_amount(raw_rem)
+        detected_cur = detect_currency_from_text(raw_rem) or detect_currency_from_text(raw_orig)
         status = _normalize_credit_status(row.get(col_status or "") or "", rem)
         start_date = _parse_credit_date(row.get(col_start or "") or "")
         expires_at = _parse_credit_date(row.get(col_end or "") or "")
@@ -377,18 +382,19 @@ def parse_gcp_credits_csv(csv_text: str) -> list[dict[str, Any]]:
         elif col_type and str(row.get(col_type) or "").strip():
             note = str(row.get(col_type) or "").strip()
 
-        results.append(
-            {
-                "id": cid,
-                "name": norm_name,
-                "status": status,
-                "remaining_amount": rem,
-                "original_amount": orig,
-                "start_date": start_date,
-                "expires_at": expires_at,
-                "note": note,
-            }
-        )
+        item_dict: dict[str, Any] = {
+            "id": cid,
+            "name": norm_name,
+            "status": status,
+            "remaining_amount": rem,
+            "original_amount": orig,
+            "start_date": start_date,
+            "expires_at": expires_at,
+            "note": note,
+        }
+        if detected_cur:
+            item_dict["currency"] = detected_cur
+        results.append(item_dict)
 
     if not results:
         raise GcpClientError("CSV에서 크레딧 항목을 찾지 못했습니다.")
@@ -508,7 +514,7 @@ def parse_billing_response(
     bytes_billed = _to_int(data.get("totalBytesBilled") or data.get("totalBytesProcessed"), 0)
 
     snapshot = BillingSnapshot(
-        currency="KRW",
+        currency="",
         original_amount=original_amount,
         remaining_amount=max(0.0, baseline_remaining),
         remaining_pct=(max(0.0, baseline_remaining) / original_amount * 100.0) if original_amount > 0 else 0.0,
@@ -582,7 +588,7 @@ def parse_billing_response(
             pass
 
     return BillingSnapshot(
-        currency=str(currency or "KRW"),
+        currency=normalize_currency_code(currency) or "KRW",
         credit_used_since_baseline=credit_used_since_baseline,
         remaining_amount=remaining,
         original_amount=original_amount,
@@ -1047,17 +1053,62 @@ def test_connection(config: dict[str, Any]) -> ConnectionTestResult:
     return result
 
 
+DEMO_AMOUNTS_BY_CURRENCY: dict[str, tuple[float, float, float]] = {
+    "KRW": (13436.0, 10947.09, 1000.0),
+    "USD": (300.0, 238.80, 10.0),
+    "EUR": (300.0, 238.80, 10.0),
+    "GBP": (250.0, 199.0, 10.0),
+    "JPY": (45000.0, 35820.0, 1500.0),
+}
+
+
+def is_builtin_demo_config(config: dict[str, Any]) -> bool:
+    """True only when no SA key is set and credits still hold the untouched built-in demo row."""
+    if str(config.get("service_account_path") or "").strip():
+        return False
+    if str((config.get("csv_sync") or {}).get("last_synced_at") or "").strip():
+        return False
+    credits_list = config.get("credits") or []
+    if len(credits_list) != 1 or not isinstance(credits_list[0], dict):
+        return False
+    c0 = credits_list[0]
+    return (
+        str(c0.get("id") or "") == "demo-monthly-2026-12"
+        and abs(_to_float(c0.get("original_amount"), 0.0) - 13436.0) < 0.01
+    )
+
+
+def resolve_demo_currency(config: dict[str, Any]) -> str:
+    explicit = normalize_currency_code(config.get("currency"), allow_auto=True)
+    if explicit and explicit != "auto":
+        return explicit
+    detected = normalize_currency_code(config.get("detected_currency"), allow_auto=False)
+    if detected:
+        return detected
+    for c in config.get("credits") or []:
+        if isinstance(c, dict):
+            cc = normalize_currency_code(c.get("currency"), allow_auto=False)
+            if cc:
+                return cc
+    lang = str(config.get("language") or "ko").strip().lower()
+    return "USD" if lang == "en" else "KRW"
+
+
 def make_demo_snapshot(config: dict[str, Any]) -> tuple[BillingSnapshot, VertexTokenSnapshot]:
     """Build preview snapshots from configured baseline values when no key file is set."""
     credit_cfg = config.get("credit") or {}
-    original = _to_float(credit_cfg.get("original_amount"), 13436.0)
-    remaining = max(0.0, _to_float(credit_cfg.get("baseline_remaining"), 10947.09))
-    budget_limit = _to_float(credit_cfg.get("monthly_budget_limit"), 1000.0)
+    demo_cur = resolve_demo_currency(config)
+    if is_builtin_demo_config(config) and demo_cur != "KRW":
+        original, remaining, budget_limit = DEMO_AMOUNTS_BY_CURRENCY.get(demo_cur, DEMO_AMOUNTS_BY_CURRENCY["USD"])
+    else:
+        original = _to_float(credit_cfg.get("original_amount"), 13436.0)
+        remaining = max(0.0, _to_float(credit_cfg.get("baseline_remaining"), 10947.09))
+        budget_limit = _to_float(credit_cfg.get("monthly_budget_limit"), 1000.0)
     remaining_pct = min(max((remaining / original * 100.0) if original > 0 else 0.0, 0.0), 100.0)
     now_kst = datetime.now(KST)
 
     billing = BillingSnapshot(
-        currency="KRW",
+        currency=demo_cur,
         credit_used_since_baseline=0.0,
         remaining_amount=remaining,
         original_amount=original,

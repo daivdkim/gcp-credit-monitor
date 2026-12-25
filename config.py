@@ -35,6 +35,111 @@ BUNDLE_DIR, DATA_DIR = resolve_app_dirs()
 APP_DIR = DATA_DIR
 CONFIG_PATH = DATA_DIR / "config.json"
 
+CURRENCY_META: dict[str, tuple[str, int]] = {
+    "KRW": ("₩", 0),
+    "USD": ("$", 2),
+    "EUR": ("€", 2),
+    "JPY": ("¥", 0),
+    "GBP": ("£", 2),
+    "CAD": ("C$", 2),
+    "AUD": ("A$", 2),
+}
+
+_CURRENCY_SYMBOL_TO_CODE: dict[str, str] = {
+    "₩": "KRW",
+    "￦": "KRW",
+    "KRW": "KRW",
+    "US$": "USD",
+    "$": "USD",
+    "USD": "USD",
+    "€": "EUR",
+    "EUR": "EUR",
+    "¥": "JPY",
+    "￥": "JPY",
+    "JPY": "JPY",
+    "£": "GBP",
+    "GBP": "GBP",
+    "C$": "CAD",
+    "CA$": "CAD",
+    "CAD": "CAD",
+    "A$": "AUD",
+    "AU$": "AUD",
+    "AUD": "AUD",
+}
+
+_ZERO_DECIMAL_CURRENCIES = frozenset({"KRW", "JPY", "VND", "TWD"})
+
+
+def normalize_currency_code(value: Any, allow_auto: bool = False) -> str:
+    """Normalize an ISO currency code or symbol ('$', '₩', 'usd', etc.)."""
+    raw = str(value or "").strip()
+    if not raw:
+        return "auto" if allow_auto else ""
+    upper = raw.upper()
+    if upper == "AUTO":
+        return "auto" if allow_auto else ""
+    if raw in _CURRENCY_SYMBOL_TO_CODE:
+        return _CURRENCY_SYMBOL_TO_CODE[raw]
+    if upper in _CURRENCY_SYMBOL_TO_CODE:
+        return _CURRENCY_SYMBOL_TO_CODE[upper]
+    if upper in CURRENCY_META:
+        return upper
+    if len(upper) == 3 and upper.isalpha():
+        return upper
+    return "auto" if allow_auto else ""
+
+
+def currency_symbol_for(code: str, fallback: str = "₩") -> str:
+    norm = normalize_currency_code(code)
+    if norm in CURRENCY_META:
+        return CURRENCY_META[norm][0]
+    return fallback or norm or "₩"
+
+
+def currency_decimals_for(code: str) -> int:
+    norm = normalize_currency_code(code)
+    if norm in CURRENCY_META:
+        return CURRENCY_META[norm][1]
+    return 0 if norm in _ZERO_DECIMAL_CURRENCIES else 2
+
+
+def detect_currency_from_text(text: str) -> str:
+    """Detect ISO currency code from a formatted money string (e.g. '$300.00', '₩13,436')."""
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    upper = raw.upper()
+    if "₩" in raw or "￦" in raw or "KRW" in upper:
+        return "KRW"
+    if "CA$" in upper or "C$" in upper or "CAD" in upper:
+        return "CAD"
+    if "AU$" in upper or "A$" in upper or "AUD" in upper:
+        return "AUD"
+    if "US$" in upper or "$" in raw or "USD" in upper:
+        return "USD"
+    if "€" in raw or "EUR" in upper:
+        return "EUR"
+    if "£" in raw or "GBP" in upper:
+        return "GBP"
+    if "¥" in raw or "￥" in raw or "JPY" in upper:
+        return "JPY"
+    return ""
+
+
+def format_money(amount: float, currency_code: str = "KRW", symbol: str | None = None) -> str:
+    """Format monetary values cleanly with currency-appropriate decimals and no '-0'."""
+    norm = normalize_currency_code(currency_code) or "KRW"
+    decimals = currency_decimals_for(norm)
+    sym = symbol if symbol is not None else currency_symbol_for(norm)
+    val = float(amount or 0.0)
+    threshold = 0.5 if decimals == 0 else (0.5 * (10 ** -decimals))
+    if abs(val) < threshold:
+        val = 0.0
+    if decimals == 0:
+        return f"{sym}{val:,.0f}"
+    return f"{sym}{val:,.{decimals}f}"
+
+
 DEFAULT_CONFIG: dict[str, Any] = {
     "service_account_path": "",
     "project_id": "",
@@ -43,6 +148,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "bq_location": "",
     "console_authuser": "",
     "language": "ko",
+    "currency": "auto",
+    "detected_currency": "",
     "bq_refresh_minutes": 15,
     "monitoring_enabled": True,
     "monitoring_refresh_seconds": 180,
@@ -146,7 +253,19 @@ def validate_and_clamp_config(raw: dict[str, Any]) -> dict[str, Any]:
     cfg["console_authuser"] = str(cfg.get("console_authuser") or "").strip()
     lang = str(cfg.get("language") or "ko").strip().lower()
     cfg["language"] = lang if lang in ("ko", "en") else "ko"
-    cfg["currency_symbol"] = str(cfg.get("currency_symbol") or "₩").strip() or "₩"
+    raw_has_currency = isinstance(raw, dict) and "currency" in raw
+    if raw_has_currency:
+        cfg["currency"] = normalize_currency_code(cfg.get("currency"), allow_auto=True)
+    else:
+        raw_sym_code = normalize_currency_code((raw or {}).get("currency_symbol") if isinstance(raw, dict) else "")
+        cfg["currency"] = raw_sym_code if (raw_sym_code and raw_sym_code != "KRW") else "auto"
+    cfg["detected_currency"] = normalize_currency_code(cfg.get("detected_currency"), allow_auto=False)
+    if cfg["currency"] != "auto":
+        cfg["currency_symbol"] = currency_symbol_for(cfg["currency"])
+    elif cfg["detected_currency"]:
+        cfg["currency_symbol"] = currency_symbol_for(cfg["detected_currency"])
+    else:
+        cfg["currency_symbol"] = str(cfg.get("currency_symbol") or "₩").strip() or "₩"
 
     cfg["bq_refresh_minutes"] = _as_int(
         cfg.get("bq_refresh_minutes"),
@@ -202,6 +321,9 @@ def validate_and_clamp_config(raw: dict[str, Any]) -> dict[str, Any]:
             }
             if item.get("archived_remaining") not in (None, ""):
                 entry["archived_remaining"] = _as_float(item.get("archived_remaining"), 0.0, 0.0)
+            item_cur = normalize_currency_code(item.get("currency"), allow_auto=False)
+            if item_cur:
+                entry["currency"] = item_cur
             clean_credits.append(entry)
     else:
         clean_credits = [

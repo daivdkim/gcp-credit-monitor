@@ -17,7 +17,17 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from config import APP_DIR, BUNDLE_DIR, DATA_DIR, load_config, save_config, validate_and_clamp_config
+from config import (
+    APP_DIR,
+    BUNDLE_DIR,
+    DATA_DIR,
+    currency_symbol_for,
+    format_money,
+    load_config,
+    normalize_currency_code,
+    save_config,
+    validate_and_clamp_config,
+)
 from csv_watcher import (
     DownloadsCsvWatcher,
     decode_csv_bytes,
@@ -35,6 +45,7 @@ from gcp_client import (
     discover_billing_table,
     fetch_billing_summary,
     fetch_vertex_tokens,
+    is_builtin_demo_config,
     make_demo_snapshot,
     parse_gcp_credits_csv,
     test_connection,
@@ -165,9 +176,43 @@ def _match_bq_credit_id(credit_id: str, bq_id: str) -> bool:
     return False
 
 
+def resolve_active_currency(config: dict[str, Any], bq: BillingSnapshot) -> tuple[str, str]:
+    """Resolve effective (ISO currency code, symbol) honoring explicit override, BQ, CSV, and locale."""
+    explicit = normalize_currency_code(config.get("currency"), allow_auto=True)
+    if explicit and explicit != "auto":
+        return explicit, currency_symbol_for(explicit)
+
+    if bq.has_data:
+        bq_cur = normalize_currency_code(bq.currency, allow_auto=False)
+        if bq_cur:
+            return bq_cur, currency_symbol_for(bq_cur)
+
+    detected = normalize_currency_code(config.get("detected_currency"), allow_auto=False)
+    if detected:
+        return detected, currency_symbol_for(detected)
+
+    for c in config.get("credits") or []:
+        if isinstance(c, dict):
+            cc = normalize_currency_code(c.get("currency"), allow_auto=False)
+            if cc:
+                return cc, currency_symbol_for(cc)
+
+    lang = str(config.get("language") or "ko").strip().lower()
+    fallback_code = "USD" if lang == "en" else "KRW"
+    return fallback_code, currency_symbol_for(fallback_code)
+
+
+def _format_vertex_cost(usd_amount: float, cur_code: str, usd_to_krw: float) -> str:
+    """Format Vertex AI estimated cost honestly without applying KRW FX to USD/EUR/etc."""
+    if cur_code == "KRW":
+        return f"~{format_money(usd_amount * usd_to_krw, 'KRW')}"
+    return f"~{format_money(usd_amount, 'USD')}"
+
+
 def _build_credits_payload(
     config: dict[str, Any],
     bq: BillingSnapshot,
+    cur_code: str,
     sym: str,
 ) -> tuple[list[dict[str, Any]], int, int, float, float, list[dict[str, Any]]]:
     """Build UI-ready credits list using exact BigQuery credit.id deductions with FIFO fallback."""
@@ -186,6 +231,10 @@ def _build_credits_payload(
                 "note": "월간 프로 혜택",
             }
         ]
+    elif is_builtin_demo_config(config) and cur_code != "KRW":
+        raw_list = [copy.deepcopy(raw_list[0])]
+        raw_list[0]["remaining_amount"] = float(bq.remaining_amount)
+        raw_list[0]["original_amount"] = float(bq.original_amount)
 
     # Sort active credits by earliest expiry (FIFO burn order matching GCP)
     active_raw = [copy.deepcopy(c) for c in raw_list if str(c.get("status") or "") == "active"]
@@ -230,7 +279,7 @@ def _build_credits_payload(
                                 "id": bq_cid,
                                 "name": disp_name,
                                 "used_amount": round(amt, 2),
-                                "used_text": format_krw(amt, sym),
+                                "used_text": format_money(amt, cur_code, sym),
                             }
                         )
             fifo_left = max(0.0, float(bq.credit_used_since_baseline or 0.0) - matched_total)
@@ -270,9 +319,9 @@ def _build_credits_payload(
                 "name": str(c.get("name") or "GCP 크레딧"),
                 "status": status,
                 "remaining_amount": round(rem, 2),
-                "remaining_text": format_krw(rem, sym),
+                "remaining_text": format_money(rem, cur_code, sym),
                 "original_amount": round(orig, 2),
-                "original_text": format_krw(orig, sym),
+                "original_text": format_money(orig, cur_code, sym),
                 "remaining_pct": round(pct, 1),
                 "level": level,
                 "start_date": str(c.get("start_date") or ""),
@@ -295,9 +344,9 @@ def _build_credits_payload(
                 "name": str(c.get("name") or "GCP 크레딧"),
                 "status": status,
                 "remaining_amount": round(rem, 2),
-                "remaining_text": format_krw(rem, sym),
+                "remaining_text": format_money(rem, cur_code, sym),
                 "original_amount": round(orig, 2),
-                "original_text": format_krw(orig, sym),
+                "original_text": format_money(orig, cur_code, sym),
                 "remaining_pct": 0.0,
                 "level": "error" if status == "expired" else "",
                 "start_date": str(c.get("start_date") or ""),
@@ -344,7 +393,8 @@ def build_state_payload(
     """Pure serializer converting backend snapshots + config into the UI state dict."""
     lang = "en" if str(config.get("language") or "ko").strip().lower() == "en" else "ko"
     is_en = lang == "en"
-    sym = str(config.get("currency_symbol") or "₩")
+    cur_code, sym = resolve_active_currency(config, bq)
+    usd_to_krw = float(config.get("usd_to_krw", 1450.0))
     credit_cfg = config.get("credit") or {}
     win_cfg = config.get("window") or {}
     sa_path = str(config.get("service_account_path") or "").strip()
@@ -362,9 +412,12 @@ def build_state_payload(
 
     expiry_text, expiry_level = format_expiry_badge(str(credit_cfg.get("expires_at") or ""), lang=lang)
     if bq.budget_limit > 0:
-        month_net_text = f"{format_krw(bq.month_net_cost, sym)} / {format_krw(bq.budget_limit, sym)}"
+        month_net_text = (
+            f"{format_money(bq.month_net_cost, cur_code, sym)} / "
+            f"{format_money(bq.budget_limit, cur_code, sym)}"
+        )
     else:
-        month_net_text = format_krw(bq.month_net_cost, sym)
+        month_net_text = format_money(bq.month_net_cost, cur_code, sym)
 
     cache_total = mon.today_cache_read_tokens + mon.today_cache_write_tokens
     top_model_name = ""
@@ -372,11 +425,10 @@ def build_state_payload(
     top_model_tooltip = "No active Vertex AI model" if is_en else "활성 Vertex AI 모델 없음"
     if not is_demo and monitoring_enabled and mon.models:
         top = mon.models[0]
-        top_krw = top.estimated_usd * float(config.get("usd_to_krw", 1450.0))
         top_model_name = shorten_model_name(top.model_id)
         top_model_meta = (
             f"{format_tokens(top.input_tokens)}/{format_tokens(top.output_tokens)} "
-            f"· ~{format_krw(top_krw, sym)}"
+            f"· {_format_vertex_cost(top.estimated_usd, cur_code, usd_to_krw)}"
         )
         top_model_tooltip = (
             f"{top.model_id}\n"
@@ -408,7 +460,9 @@ def build_state_payload(
         footer_parts.append(mb_str)
     footer_parts.append(mon_part)
 
-    credits_items, active_cnt, ended_cnt, active_rem_sum, _, unregistered_bq = _build_credits_payload(config, bq, sym)
+    credits_items, active_cnt, ended_cnt, active_rem_sum, _, unregistered_bq = _build_credits_payload(
+        config, bq, cur_code, sym
+    )
     renewal_reminder = compute_monthly_renewal_reminder(config.get("credits") or [], lang=lang)
     credits_alert = bool(unregistered_bq or renewal_reminder.get("due"))
     default_credit_title = "GCP Credits" if is_en else "GCP 크레딧"
@@ -423,6 +477,8 @@ def build_state_payload(
 
     return {
         "language": lang,
+        "currency_code": cur_code,
+        "currency_symbol": sym,
         "is_demo": is_demo,
         "has_error": has_error,
         "bq_error": last_bq_error,
@@ -436,24 +492,24 @@ def build_state_payload(
         "active_credits_count": active_cnt,
         "ended_credits_count": ended_cnt,
         "total_credits_count": len(credits_items),
-        "active_remaining_text": format_krw(active_rem_sum, sym),
+        "active_remaining_text": format_money(active_rem_sum, cur_code, sym),
         "unregistered_bq_credits": unregistered_bq,
         "renewal_reminder": renewal_reminder,
         "credits_alert": credits_alert,
         "csv_sync_notice": str(csv_sync_notice or ""),
         "expiry_text": expiry_text,
         "expiry_level": expiry_level,
-        "remaining_text": format_krw(bq.remaining_amount, sym),
-        "original_text": format_krw(bq.original_amount, sym),
+        "remaining_text": format_money(bq.remaining_amount, cur_code, sym),
+        "original_text": format_money(bq.original_amount, cur_code, sym),
         "remaining_pct": round(pct, 2),
         "remaining_level": level,
         "month_net_text": month_net_text,
-        "today_bq_text": format_krw(bq.today_credit_used, sym),
+        "today_bq_text": format_money(bq.today_credit_used, cur_code, sym),
         "tok_in_text": format_tokens(mon.today_input_tokens),
         "tok_out_text": format_tokens(mon.today_output_tokens),
         "tok_cache_text": format_tokens(cache_total),
-        "vertex_today_cost_text": f"~{format_krw(mon.today_estimated_krw, sym)}",
-        "vertex_1h_cost_text": f"~{format_krw(mon.last_1h_estimated_krw, sym)}",
+        "vertex_today_cost_text": _format_vertex_cost(mon.today_estimated_usd, cur_code, usd_to_krw),
+        "vertex_1h_cost_text": _format_vertex_cost(mon.last_1h_estimated_usd, cur_code, usd_to_krw),
         "top_model_name": top_model_name,
         "top_model_meta": top_model_meta,
         "top_model_tooltip": top_model_tooltip,
@@ -968,6 +1024,8 @@ class GcpCreditWebViewApp:
         clean_lang = "en" if str(lang or "ko").strip().lower() == "en" else "ko"
         with self._lock:
             self.app_config["language"] = clean_lang
+            if not str(self.app_config.get("service_account_path") or "").strip():
+                self._bq_snapshot, self._mon_snapshot = make_demo_snapshot(self.app_config)
             if not self.smoke_test:
                 save_config(self.app_config)
         self._push_state()
@@ -1159,6 +1217,7 @@ class GcpCreditWebViewApp:
             "bq_location",
             "console_authuser",
             "language",
+            "currency",
             "bq_refresh_minutes",
             "monitoring_enabled",
             "monitoring_refresh_seconds",
@@ -1249,9 +1308,10 @@ class GcpCreditWebViewApp:
             self._csv_watcher = None
             w.stop()
 
-    def _on_watcher_csv_imported(self, parsed: list[dict[str, Any]], path: Path, digest: str) -> None:
+    def _on_watcher_csv_imported(self, parsed: list[dict[str, Any]], path: Path, digest: str) -> bool:
         is_en = str(self.app_config.get("language") or "ko").strip().lower() == "en"
-        self._apply_imported_credits(parsed, source_label="Auto-synced" if is_en else "자동 반영", csv_hash=digest)
+        res = self._apply_imported_credits(parsed, source_label="Auto-synced" if is_en else "자동 반영", csv_hash=digest)
+        return bool((res or {}).get("ok"))
 
     def _apply_imported_credits(
         self,
@@ -1263,6 +1323,15 @@ class GcpCreditWebViewApp:
             is_en = str(self.app_config.get("language") or "ko").strip().lower() == "en"
             merged = copy.deepcopy(self.app_config)
             merged["credits"] = parsed
+            detected_cur = ""
+            for entry in parsed:
+                c_cur = normalize_currency_code(entry.get("currency"), allow_auto=False)
+                if c_cur:
+                    detected_cur = c_cur
+                    break
+            if detected_cur:
+                merged["detected_currency"] = detected_cur
+                merged["currency_symbol"] = currency_symbol_for(detected_cur)
             _sync_primary_credit_from_list(merged)
             cs = merged.setdefault("csv_sync", {})
             if csv_hash:
@@ -1454,18 +1523,26 @@ class GcpCreditWebViewApp:
 
             with self._lock:
                 self._bq_in_flight = False
+                cfg_changed = False
                 if discovered is not None:
                     t_name, loc = discovered
                     self.app_config["bq_table"] = t_name
                     if loc and not str(self.app_config.get("bq_location") or "").strip():
                         self.app_config["bq_location"] = loc
-                    if not self.smoke_test:
-                        save_config(self.app_config)
+                    cfg_changed = True
                 if snap is not None:
+                    if snap.has_data:
+                        bq_cur = normalize_currency_code(snap.currency, allow_auto=False)
+                        if bq_cur and self.app_config.get("detected_currency") != bq_cur:
+                            self.app_config["detected_currency"] = bq_cur
+                            self.app_config["currency_symbol"] = currency_symbol_for(bq_cur)
+                            cfg_changed = True
                     self._bq_snapshot = snap
                     self._last_bq_error = ""
                 else:
                     self._last_bq_error = err
+                if cfg_changed and not self.smoke_test:
+                    save_config(self.app_config)
             self._push_state()
 
         threading.Thread(target=_worker, daemon=True).start()

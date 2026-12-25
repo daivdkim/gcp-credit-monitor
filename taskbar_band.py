@@ -120,14 +120,16 @@ def _format_lines(state: dict[str, Any], dark: bool) -> tuple[str, str, str, str
     """Return (rem_text, badge_text, badge_hex, row2_text)."""
     s = state or {}
     is_en = str(s.get("language") or "ko").strip().lower() == "en"
-    rem_text = str(s.get("remaining_text") or "₩0")
+    sym = str(s.get("currency_symbol") or ("$" if is_en else "₩"))
+    zero_txt = f"{sym}0"
+    rem_text = str(s.get("remaining_text") or zero_txt)
     badge_text, badge_hex = _badge_info(s, dark)
     if s.get("monitoring_enabled", True):
-        v_today = str(s.get("vertex_today_cost_text") or "~₩0")
-        v_1h = str(s.get("vertex_1h_cost_text") or "~₩0")
+        v_today = str(s.get("vertex_today_cost_text") or f"~{zero_txt}")
+        v_1h = str(s.get("vertex_1h_cost_text") or f"~{zero_txt}")
         row2_text = f"Today {v_today} · 1h {v_1h}" if is_en else f"오늘 {v_today} · 1시간 {v_1h}"
     else:
-        used = s.get("today_bq_text") or "₩0"
+        used = s.get("today_bq_text") or zero_txt
         row2_text = f"Used {used}" if is_en else f"오늘 차감 {used}"
     return rem_text, badge_text, badge_hex, row2_text
 
@@ -135,8 +137,10 @@ def _format_lines(state: dict[str, Any], dark: bool) -> tuple[str, str, str, str
 def build_tooltip_text(state: dict[str, Any]) -> str:
     """Build concise multi-line tooltip with live status data only."""
     is_en = str(state.get("language") or "ko").strip().lower() == "en"
-    rem = str(state.get("remaining_text") or "₩0")
-    orig = str(state.get("original_text") or "₩0")
+    sym = str(state.get("currency_symbol") or ("$" if is_en else "₩"))
+    zero_txt = f"{sym}0"
+    rem = str(state.get("remaining_text") or zero_txt)
+    orig = str(state.get("original_text") or zero_txt)
     pct = max(0.0, min(100.0, float(state.get("remaining_pct", 0.0))))
     lines = [
         f"GCP Credits: {rem} / {orig} ({pct:.1f}%)"
@@ -144,15 +148,15 @@ def build_tooltip_text(state: dict[str, Any]) -> str:
         else f"GCP 크레딧: {rem} / {orig} ({pct:.1f}%)"
     ]
     if state.get("monitoring_enabled", True):
-        v_today = str(state.get("vertex_today_cost_text") or "~₩0")
-        v_1h = str(state.get("vertex_1h_cost_text") or "~₩0")
+        v_today = str(state.get("vertex_today_cost_text") or f"~{zero_txt}")
+        v_1h = str(state.get("vertex_1h_cost_text") or f"~{zero_txt}")
         lines.append(
             f"Vertex AI: Today {v_today} · 1h {v_1h}"
             if is_en
             else f"Vertex AI: 오늘 {v_today} · 1시간 {v_1h}"
         )
     else:
-        used = state.get("today_bq_text") or "₩0"
+        used = state.get("today_bq_text") or zero_txt
         lines.append(f"Used today: {used}" if is_en else f"오늘 차감: {used}")
     if state.get("has_error") and state.get("error_text"):
         lines.append(f"Error: {state['error_text']}" if is_en else f"오류: {state['error_text']}")

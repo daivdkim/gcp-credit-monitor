@@ -907,6 +907,163 @@ class TestValidationAndParsing(unittest.TestCase):
                 self.assertTrue(ok_off)
                 self.assertFalse(fake_startup_vbs.exists())
 
+    def test_multi_currency_helpers_csv_bq_and_demo(self) -> None:
+        # Helpers
+        self.assertEqual(cfg_mod.detect_currency_from_text("$300.00"), "USD")
+        self.assertEqual(cfg_mod.detect_currency_from_text("US$12.34"), "USD")
+        self.assertEqual(cfg_mod.detect_currency_from_text("₩13,436"), "KRW")
+        self.assertEqual(cfg_mod.detect_currency_from_text("€50.00"), "EUR")
+        self.assertEqual(cfg_mod.detect_currency_from_text("£20.00"), "GBP")
+        self.assertEqual(cfg_mod.detect_currency_from_text("¥45,000"), "JPY")
+        self.assertEqual(cfg_mod.format_money(300.0, "USD"), "$300.00")
+        self.assertEqual(cfg_mod.format_money(0.084, "USD"), "$0.08")
+        self.assertEqual(cfg_mod.format_money(-0.001, "USD"), "$0.00")
+        self.assertEqual(cfg_mod.format_money(10698.2, "KRW"), "₩10,698")
+        self.assertEqual(cfg_mod.format_money(12.5, "EUR"), "€12.50")
+        self.assertEqual(cfg_mod.format_money(1200.0, "JPY"), "¥1,200")
+
+        # Backward compat migration: explicit non-KRW currency_symbol promotes to currency
+        migrated = cfg_mod.validate_and_clamp_config({"currency_symbol": "$"})
+        self.assertEqual(migrated["currency"], "USD")
+
+        # USD CSV import -> parsed item carries currency='USD', payload shows $300.00 & Vertex in USD
+        usd_csv = (
+            "Credit name,Status,Remaining value,Original value,Credit ID,Start date,End date\n"
+            '"Free Trial","Available","$300.00","$300.00","trial-usd-1","Dec 1, 2026","Mar 1, 2027"\n'
+        )
+        parsed = gcp_client.parse_gcp_credits_csv(usd_csv)
+        self.assertEqual(parsed[0]["currency"], "USD")
+        cfg_usd = copy.deepcopy(cfg_mod.DEFAULT_CONFIG)
+        cfg_usd["service_account_path"] = "C:\\dummy\\sa.json"
+        cfg_usd["credits"] = parsed
+        cfg_usd["credit"] = {
+            "name": "Free Trial",
+            "original_amount": 300.0,
+            "baseline_remaining": 300.0,
+            "baseline_since": "2026-12-01T00:00:00+09:00",
+            "expires_at": "2027-03-01",
+            "monthly_budget_limit": 20.0,
+        }
+        bq_usd = gcp_client.BillingSnapshot(
+            currency="USD",
+            remaining_amount=300.0,
+            original_amount=300.0,
+            remaining_pct=100.0,
+            budget_limit=20.0,
+            has_data=True,
+            is_demo=False,
+        )
+        mon_usd = gcp_client.VertexTokenSnapshot(
+            today_estimated_usd=0.08,
+            today_estimated_krw=116.0,
+            last_1h_estimated_usd=0.02,
+            last_1h_estimated_krw=29.0,
+            models=[gcp_client.ModelTokenUsage(model_id="gemini-3.8-flash", input_tokens=1000, output_tokens=500, estimated_usd=0.08)],
+            has_data=True,
+            is_demo=False,
+        )
+        st_usd_ko = widget_mod.build_state_payload(cfg_usd, bq_usd, mon_usd)
+        self.assertEqual(st_usd_ko["currency_code"], "USD")
+        self.assertEqual(st_usd_ko["remaining_text"], "$300.00")
+        self.assertEqual(st_usd_ko["original_text"], "$300.00")
+        self.assertEqual(st_usd_ko["vertex_today_cost_text"], "~$0.08")
+        self.assertEqual(st_usd_ko["vertex_1h_cost_text"], "~$0.02")
+        self.assertIn("~$0.08", st_usd_ko["top_model_meta"])
+
+        # Live KRW BQ keeps ₩ even when UI language is English
+        cfg_krw_en = copy.deepcopy(cfg_mod.DEFAULT_CONFIG)
+        cfg_krw_en["language"] = "en"
+        cfg_krw_en["service_account_path"] = "C:\\dummy\\sa.json"
+        bq_krw = gcp_client.BillingSnapshot(
+            currency="KRW",
+            remaining_amount=10698.0,
+            original_amount=13436.0,
+            remaining_pct=79.6,
+            has_data=True,
+            is_demo=False,
+        )
+        st_krw_en = widget_mod.build_state_payload(cfg_krw_en, bq_krw, mon_usd)
+        self.assertEqual(st_krw_en["currency_code"], "KRW")
+        self.assertEqual(st_krw_en["remaining_text"], "₩10,698")
+        self.assertEqual(st_krw_en["vertex_today_cost_text"], "~₩116")
+
+        # Built-in DEMO mode switches ₩ (ko) <-> $300.00 (en)
+        cfg_demo_en = copy.deepcopy(cfg_mod.DEFAULT_CONFIG)
+        cfg_demo_en["language"] = "en"
+        bq_d, mon_d = gcp_client.make_demo_snapshot(cfg_demo_en)
+        st_d = widget_mod.build_state_payload(cfg_demo_en, bq_d, mon_d)
+        self.assertEqual(st_d["currency_code"], "USD")
+        self.assertEqual(st_d["original_text"], "$300.00")
+        self.assertEqual(st_d["credits_list"][0]["original_text"], "$300.00")
+
+        # EUR account keeps Vertex AI cost honestly in USD rather than KRW FX
+        cfg_eur = copy.deepcopy(cfg_usd)
+        cfg_eur["currency"] = "EUR"
+        bq_eur = gcp_client.BillingSnapshot(currency="EUR", remaining_amount=50.0, original_amount=100.0, remaining_pct=50.0, has_data=True)
+        st_eur = widget_mod.build_state_payload(cfg_eur, bq_eur, mon_usd)
+        self.assertEqual(st_eur["remaining_text"], "€50.00")
+        self.assertEqual(st_eur["vertex_today_cost_text"], "~$0.08")
+
+    def test_csv_watcher_cleanup_only_on_success(self) -> None:
+        from unittest import mock
+
+        gcp_csv = (
+            "Credit name,Status,Remaining value,Original value,Credit ID,Start date,End date\n"
+            '"Free Trial","Available","$300.00","$300.00","trial-1","Dec 1, 2026","Mar 1, 2027"\n'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            d1, d2, d3 = Path(td) / "c1", Path(td) / "c2", Path(td) / "c3"
+            for sub in (d1, d2, d3):
+                sub.mkdir()
+
+            # Case 1: callback raises -> NO recycle, NO hash update, file remains
+            p1 = d1 / "fail_exc.csv"
+            p1.write_text(gcp_csv, encoding="utf-8-sig")
+            w1 = csv_watcher.DownloadsCsvWatcher(
+                on_imported=lambda *_args: (_ for _ in ()).throw(RuntimeError("save failed")),
+                watch_dir=d1,
+                auto_cleanup=True,
+                poll_interval=0.1,
+                stable_wait=0.05,
+            )
+            with mock.patch.object(csv_watcher, "move_to_recycle_bin", return_value=True) as rec:
+                w1._scan_once()
+                self.assertEqual(rec.call_count, 0)
+                self.assertEqual(w1._last_hash, "")
+                self.assertTrue(p1.exists())
+
+            # Case 2: callback returns {"ok": False} -> NO recycle, NO hash update, file remains
+            p2 = d2 / "fail_dict.csv"
+            p2.write_text(gcp_csv, encoding="utf-8-sig")
+            w2 = csv_watcher.DownloadsCsvWatcher(
+                on_imported=lambda *_args: {"ok": False},
+                watch_dir=d2,
+                auto_cleanup=True,
+                poll_interval=0.1,
+                stable_wait=0.05,
+            )
+            with mock.patch.object(csv_watcher, "move_to_recycle_bin", return_value=True) as rec:
+                w2._scan_once()
+                self.assertEqual(rec.call_count, 0)
+                self.assertEqual(w2._last_hash, "")
+                self.assertTrue(p2.exists())
+
+            # Case 3: callback returns {"ok": True} -> recycle CALLED, hash UPDATED
+            p3 = d3 / "ok.csv"
+            p3.write_text(gcp_csv, encoding="utf-8-sig")
+            w3 = csv_watcher.DownloadsCsvWatcher(
+                on_imported=lambda *_args: {"ok": True},
+                watch_dir=d3,
+                auto_cleanup=True,
+                poll_interval=0.1,
+                stable_wait=0.05,
+            )
+            with mock.patch.object(csv_watcher, "move_to_recycle_bin", return_value=True) as rec:
+                w3._scan_once()
+                self.assertEqual(rec.call_count, 1)
+                self.assertEqual(rec.call_args[0][0], p3)
+                self.assertNotEqual(w3._last_hash, "")
+
 
 if __name__ == "__main__":
     unittest.main()

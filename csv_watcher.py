@@ -172,7 +172,7 @@ class DownloadsCsvWatcher:
 
     def __init__(
         self,
-        on_imported: Callable[[list[dict[str, Any]], Path, str], None],
+        on_imported: Callable[[list[dict[str, Any]], Path, str], Any],
         watch_dir: Path | None = None,
         auto_cleanup: bool = True,
         initial_hash: str = "",
@@ -306,11 +306,20 @@ class DownloadsCsvWatcher:
                 continue
 
             self._seen.add(sig2)
-            with self._lock:
-                self._last_hash = digest
+            succeeded = False
             try:
-                self._on_imported(parsed, path, digest)
+                result = self._on_imported(parsed, path, digest)
+                if isinstance(result, dict):
+                    succeeded = bool(result.get("ok"))
+                elif result is None:
+                    succeeded = True
+                else:
+                    succeeded = bool(result)
             except Exception:
-                pass
-            if cleanup:
-                move_to_recycle_bin(path)
+                succeeded = False
+
+            if succeeded:
+                with self._lock:
+                    self._last_hash = digest
+                if cleanup:
+                    move_to_recycle_bin(path)

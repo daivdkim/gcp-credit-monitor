@@ -6,6 +6,8 @@
   "bq_location": "",
   "console_authuser": "",
   "language": "ko",
+  "currency": "auto",
+  "detected_currency": "",
   "bq_refresh_minutes": 15,
   "monitoring_enabled": true,
   "monitoring_refresh_seconds": 60,
