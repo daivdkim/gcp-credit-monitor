@@ -162,6 +162,14 @@ def format_money(amount: float, currency_code: str = "KRW", symbol: str | None =
     return f"{sym}{val:,.{decimals}f}"
 
 
+def resolve_csv_watch_dir(watch_dir: str | Path | None = None) -> Path:
+    """Return configured CSV watch folder or default ~/Downloads when empty."""
+    raw = str(watch_dir or "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return Path.home() / "Downloads"
+
+
 DEFAULT_CONFIG: dict[str, Any] = {
     "service_account_path": "",
     "project_id": "",
@@ -169,7 +177,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "bq_table": "",
     "bq_location": "",
     "console_authuser": "",
-    "language": "ko",
+    "language": "en",
     "currency": "auto",
     "detected_currency": "",
     "bq_refresh_minutes": 15,
@@ -217,6 +225,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
     "csv_sync": {
         "watch_downloads": True,
+        "watch_dir": "",
         "auto_cleanup": True,
         "last_csv_hash": "",
         "last_synced_at": "",
@@ -273,8 +282,8 @@ def validate_and_clamp_config(raw: dict[str, Any]) -> dict[str, Any]:
     cfg["bq_table"] = str(cfg.get("bq_table") or "").strip().strip("`")
     cfg["bq_location"] = str(cfg.get("bq_location") or "").strip()
     cfg["console_authuser"] = str(cfg.get("console_authuser") or "").strip()
-    lang = str(cfg.get("language") or "ko").strip().lower()
-    cfg["language"] = lang if lang in ("ko", "en") else "ko"
+    lang = str(cfg.get("language") or "en").strip().lower()
+    cfg["language"] = lang if lang in ("ko", "en") else "en"
     raw_has_currency = isinstance(raw, dict) and "currency" in raw
     if raw_has_currency:
         cfg["currency"] = normalize_currency_code(cfg.get("currency"), allow_auto=True)
@@ -399,6 +408,7 @@ def validate_and_clamp_config(raw: dict[str, Any]) -> dict[str, Any]:
 
     csv_sync = cfg.setdefault("csv_sync", {})
     csv_sync["watch_downloads"] = bool(csv_sync.get("watch_downloads", True))
+    csv_sync["watch_dir"] = str(csv_sync.get("watch_dir") or "").strip()
     csv_sync["auto_cleanup"] = bool(csv_sync.get("auto_cleanup", True))
     csv_sync["last_csv_hash"] = str(csv_sync.get("last_csv_hash") or "").strip()
     csv_sync["last_synced_at"] = str(csv_sync.get("last_synced_at") or "").strip()
@@ -429,12 +439,10 @@ def save_config(cfg: dict[str, Any], path: Path = CONFIG_PATH) -> dict[str, Any]
 
 
 def load_config(path: Path = CONFIG_PATH, create_if_missing: bool = True) -> dict[str, Any]:
-    """Load config JSON, creating a default file on first run if requested."""
+    """Load config JSON, creating a default English file on first run if requested."""
     path = Path(path)
     if not path.exists():
-        initial = copy.deepcopy(DEFAULT_CONFIG)
-        initial["language"] = detect_system_language()
-        cfg = validate_and_clamp_config(initial)
+        cfg = validate_and_clamp_config(DEFAULT_CONFIG)
         if create_if_missing:
             save_config(cfg, path)
         return cfg

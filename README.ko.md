@@ -152,7 +152,7 @@ python widget.py --smoke-test
 | `bq_table` | `string` | `""` | 비우면 자동 감지 (`project.dataset.gcp_billing_export_v1_*`) |
 | `bq_location` | `string` | `""` | BigQuery 리전 (예: `asia-northeast3`) |
 | `console_authuser` | `string` | `""` | 콘솔 링크용 Google 계정 이메일/인덱스 (`?authuser=`) |
-| `language` | `"ko" \| "en"` | `OS 자동` | 첫 실행 시 Windows 언어 자동 감지 (`ko` / `en`) |
+| `language` | `"ko" \| "en"` | `"en"` | 최초 실행 기본 영어; 설정에서 한국어로 즉시 전환 가능 |
 | `currency` | `"auto" \| "KRW" \| "USD" \| "EUR" \| "JPY" \| "GBP"` | `"auto"` | BigQuery/CSV 통화 자동 감지 (DEMO 시 한국어 `₩` / 영어 `$`) |
 | `bq_refresh_minutes` | `int` | `15` | `5..1440` 범위 강제 |
 | `monitoring_enabled` | `bool` | `true` | Vertex AI Cloud Monitoring 조회 여부 |
@@ -161,7 +161,8 @@ python widget.py --smoke-test
 | `window.opacity` | `float` | `1.0` | `0.35..1.0` 범위 강제 |
 | `window.locked` | `bool` | `false` | 위젯 위치 이동 잠금 |
 | `window.taskbar_mode` | `bool` | `true` | 작업 표시줄 스트립 표시 여부 |
-| `csv_sync.watch_downloads` | `bool` | `true` | `Downloads` 폴더 CSV 자동 반영 여부 |
+| `csv_sync.watch_downloads` | `bool` | `true` | 감시 폴더 CSV 자동 반영 여부 |
+| `csv_sync.watch_dir` | `string` | `""` | CSV 감시 폴더 경로 (비우면 기본 `Downloads`) |
 | `csv_sync.auto_cleanup` | `bool` | `true` | 반영된 CSV 휴지통 자동 이동 여부 |
 
 > 로컬 폰트(`ui/fonts/InterVariable.woff2`, `ui/fonts/BerkeleyMonoVariable.woff2`)는 라이선스상 저장소와 `.exe`에 포함되지 않으며, 없으면 시스템 폰트(`Noto Sans KR`, `Segoe UI`, `Cascadia Mono`)로 자동 폴백됩니다.

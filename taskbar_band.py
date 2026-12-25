@@ -977,8 +977,6 @@ class TaskbarBandController:
             _u32.AppendMenuW(menu, _MF_STRING, _CMD_SETTINGS, "Settings" if is_en else "설정")
             _u32.AppendMenuW(menu, _MF_STRING, _CMD_CONSOLE, "Open GCP Billing Console" if is_en else "GCP 결제 콘솔 열기")
             _u32.AppendMenuW(menu, _MF_SEPARATOR, 0, None)
-            _u32.AppendMenuW(menu, _MF_STRING, _CMD_DISABLE, "Hide Taskbar Strip" if is_en else "작업 표시줄 표시 끄기")
-            _u32.AppendMenuW(menu, _MF_SEPARATOR, 0, None)
             _u32.AppendMenuW(menu, _MF_STRING, _CMD_QUIT, "Quit" if is_en else "종료")
 
             pt = _POINT()
@@ -1005,8 +1003,6 @@ class TaskbarBandController:
                 self._dispatch(self._on_open_settings)
             elif cmd == _CMD_CONSOLE:
                 self._dispatch(self._on_open_console)
-            elif cmd == _CMD_DISABLE:
-                self._dispatch(self._on_disable_taskbar)
             elif cmd == _CMD_QUIT:
                 self._dispatch(self._on_quit)
         finally:

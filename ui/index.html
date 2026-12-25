@@ -1258,6 +1258,82 @@
     min-height: 36px;
     padding: 6px 11px;
   }
+  .setting-row.sub-folder-row {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 5px 11px;
+    background: var(--bg-base);
+    border-top: 1px solid var(--divider);
+  }
+  .setting-row.sub-folder-row.hidden {
+    display: none;
+  }
+  .folder-path-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: 1;
+    min-width: 0;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--border);
+    background: var(--bg-surface);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+  }
+  .folder-path-chip svg {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    color: var(--text-faint);
+  }
+  .folder-path-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .btn-xs {
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xs);
+    background: var(--bg-surface);
+    color: var(--text-body);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 550;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+  }
+  .btn-xs:hover {
+    background: var(--chip-hover);
+    border-color: var(--border-hover);
+  }
+  .btn-xs.ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-faint);
+    padding: 0 6px;
+  }
+  .btn-xs.ghost:hover {
+    color: var(--text-body);
+    background: var(--bg-sub);
+    border-color: transparent;
+  }
+  .btn-xs.hidden {
+    display: none;
+  }
 
   .field {
     display: flex;
@@ -1914,11 +1990,21 @@
             </label>
           </div>
           <div class="setting-row inline">
-            <span class="switch-label" data-i18n="lbl_watch_downloads">다운로드 폴더 CSV 자동 반영</span>
+            <span class="switch-label" data-i18n="lbl_watch_downloads">CSV 자동 반영</span>
             <label class="switch">
-              <input type="checkbox" id="inWatchDownloads" aria-label="다운로드 폴더 CSV 자동 반영" />
+              <input type="checkbox" id="inWatchDownloads" aria-label="CSV 자동 반영" />
               <span class="switch-track"></span>
             </label>
+          </div>
+          <div class="setting-row sub-folder-row" id="csvFolderRow">
+            <div class="folder-path-chip" id="csvFolderChip" title="">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 4.2a1 1 0 0 1 1-1h3.1l1.2 1.5H13a1 1 0 0 1 1 1v6.1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4.2z"/>
+              </svg>
+              <span class="folder-path-text" id="csvWatchDirText">Downloads</span>
+            </div>
+            <button type="button" class="btn-xs" id="btnBrowseWatchDir" data-i18n="btn_change_dir">변경</button>
+            <button type="button" class="btn-xs ghost hidden" id="btnResetWatchDir" data-i18n="btn_default_dir">기본</button>
           </div>
           <div class="setting-row inline">
             <span class="switch-label" data-i18n="lbl_startup">Windows 시작 시 자동 실행</span>
@@ -1984,7 +2070,7 @@
   const MAIN_WIDTH = MAIN_CARD_WIDTH + SHADOW_PAD * 2;
   const CREDITS_WIDTH = MAIN_WIDTH;
   const SETTINGS_CARD_WIDTH = 468;
-  const SETTINGS_CARD_HEIGHT = 560;
+  const SETTINGS_CARD_HEIGHT = 592;
   const SETTINGS_WIDTH = SETTINGS_CARD_WIDTH + SHADOW_PAD * 2;
   const SETTINGS_HEIGHT = SETTINGS_CARD_HEIGHT + SHADOW_PAD * 2;
   const RING_CIRC = 2 * Math.PI * 6.2;
@@ -2077,7 +2163,9 @@
       lbl_opacity: "창 투명도",
       lbl_locked: "위젯 위치 고정",
       lbl_taskbar_mode: "작업 표시줄에 표시",
-      lbl_watch_downloads: "다운로드 폴더 CSV 자동 반영",
+      lbl_watch_downloads: "CSV 자동 반영",
+      btn_change_dir: "변경",
+      btn_default_dir: "기본",
       lbl_startup: "Windows 시작 시 자동 실행",
       sec_console_budget: "콘솔 · 통화 · 예산",
       lbl_console_authuser: "GCP 콘솔 구글 계정 (선택 · 이메일 또는 인덱스)",
@@ -2163,7 +2251,9 @@
       lbl_opacity: "Window Opacity",
       lbl_locked: "Lock Widget Position",
       lbl_taskbar_mode: "Show in Taskbar",
-      lbl_watch_downloads: "Auto-sync CSV from Downloads",
+      lbl_watch_downloads: "Auto-sync CSV",
+      btn_change_dir: "Change",
+      btn_default_dir: "Default",
       lbl_startup: "Run at Windows Startup",
       sec_console_budget: "Console · Currency · Budget",
       lbl_console_authuser: "GCP Console Account (optional · email or index)",
@@ -2619,10 +2709,30 @@
     }
   }
 
+  let currentWatchDir = "";
+  let defaultWatchDir = "Downloads";
+
+  function syncCsvFolderRow() {
+    const row = $("csvFolderRow");
+    const chk = $("inWatchDownloads");
+    if (!row || !chk) return;
+    row.classList.toggle("hidden", !chk.checked);
+    const fullPath = currentWatchDir || defaultWatchDir || "Downloads";
+    const textEl = $("csvWatchDirText");
+    const chipEl = $("csvFolderChip");
+    if (textEl) textEl.textContent = fullPath;
+    if (chipEl) chipEl.title = fullPath;
+    const resetBtn = $("btnResetWatchDir");
+    if (resetBtn) resetBtn.classList.toggle("hidden", !currentWatchDir);
+  }
+
   function populateSettingsForm(s) {
     const c = (s && s.config) ? s.config : {};
     const cr = c.credit || {};
     const w = c.window || {};
+    const cs = c.csv_sync || {};
+    defaultWatchDir = (s && s.default_watch_dir) || defaultWatchDir || "Downloads";
+    currentWatchDir = String(cs.watch_dir || "").trim();
     applyLanguage((s && s.language) || c.language || "ko");
     $("inSaPath").value = c.service_account_path || "";
     $("inProjectId").value = c.project_id || "";
@@ -2644,7 +2754,8 @@
     $("opacityVal").textContent = opPct + "%";
     $("inLocked").checked = Boolean(w.locked);
     $("inTaskbarMode").checked = Boolean(w.taskbar_mode ?? true);
-    $("inWatchDownloads").checked = Boolean((c.csv_sync || {}).watch_downloads ?? true);
+    $("inWatchDownloads").checked = Boolean(cs.watch_downloads ?? true);
+    syncCsvFolderRow();
     $("inStartup").checked = Boolean(s && s.startup_enabled);
     $("startupMsg").textContent = "";
     $("startupMsg").className = "startup-msg";
@@ -2676,6 +2787,7 @@
       },
       csv_sync: {
         watch_downloads: $("inWatchDownloads").checked,
+        watch_dir: currentWatchDir,
       },
     };
   }
@@ -3076,8 +3188,27 @@
   });
 
   $("inWatchDownloads").addEventListener("change", (e) => {
+    syncCsvFolderRow();
     const b = api();
     if (b) b.toggle_watch_downloads(Boolean(e.target.checked));
+  });
+
+  $("btnBrowseWatchDir").addEventListener("click", async () => {
+    const b = api();
+    if (!b || !b.browse_csv_watch_dir) return;
+    const chosen = await b.browse_csv_watch_dir();
+    if (chosen) {
+      currentWatchDir = String(chosen).trim();
+      syncCsvFolderRow();
+      if (b.set_csv_watch_dir) await b.set_csv_watch_dir(currentWatchDir);
+    }
+  });
+
+  $("btnResetWatchDir").addEventListener("click", async () => {
+    currentWatchDir = "";
+    syncCsvFolderRow();
+    const b = api();
+    if (b && b.set_csv_watch_dir) await b.set_csv_watch_dir("");
   });
 
   $("inCurrency").addEventListener("change", () => {
@@ -3253,12 +3384,17 @@
       $("tabGeneral").classList.toggle("active", tabId === "tabGeneral");
       return sHeader.offsetHeight + sBody.scrollHeight + sFooter.offsetHeight + 2;
     };
+    const prevWatch = $("inWatchDownloads").checked;
+    $("inWatchDownloads").checked = true;
+    syncCsvFolderRow();
     const gcpH = measureTab("tabGcp");
     const generalH = measureTab("tabGeneral");
     applyLanguage("en");
     const gcpEnH = measureTab("tabGcp");
     const generalEnH = measureTab("tabGeneral");
     applyLanguage("ko");
+    $("inWatchDownloads").checked = prevWatch;
+    syncCsvFolderRow();
     // Restore gcp tab active
     $("tabGcp").classList.add("active");
     $("tabGeneral").classList.remove("active");

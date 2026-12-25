@@ -70,28 +70,22 @@ class TestConfig(unittest.TestCase):
             self.assertEqual(loaded["bq_refresh_minutes"], 15)
             self.assertEqual(loaded["monitoring_refresh_seconds"], 180)
 
-    def test_load_missing_detects_os_language(self) -> None:
-        from unittest import mock
-
+    def test_load_missing_defaults_to_english_and_preserves_saved_ko(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
-            en_path = Path(tmpdir) / "en_cfg.json"
-            with mock.patch.object(cfg_mod, "detect_system_language", return_value="en"):
-                cfg_en = cfg_mod.load_config(path=en_path, create_if_missing=True)
-            self.assertEqual(cfg_en["language"], "en")
-            bq_en, _ = gcp_client.make_demo_snapshot(cfg_en)
+            new_path = Path(tmpdir) / "new_cfg.json"
+            cfg_new = cfg_mod.load_config(path=new_path, create_if_missing=True)
+            self.assertEqual(cfg_new["language"], "en")
+            bq_en, _ = gcp_client.make_demo_snapshot(cfg_new)
             self.assertEqual(bq_en.currency, "USD")
             self.assertAlmostEqual(bq_en.original_amount, 300.0, places=2)
 
-            # Existing config preserves saved language even if OS reports 'ko'
-            with mock.patch.object(cfg_mod, "detect_system_language", return_value="ko"):
-                reloaded = cfg_mod.load_config(path=en_path, create_if_missing=False)
-            self.assertEqual(reloaded["language"], "en")
-
             ko_path = Path(tmpdir) / "ko_cfg.json"
-            with mock.patch.object(cfg_mod, "detect_system_language", return_value="ko"):
-                cfg_ko = cfg_mod.load_config(path=ko_path, create_if_missing=True)
-            self.assertEqual(cfg_ko["language"], "ko")
-            bq_ko, _ = gcp_client.make_demo_snapshot(cfg_ko)
+            ko_cfg = copy.deepcopy(cfg_mod.DEFAULT_CONFIG)
+            ko_cfg["language"] = "ko"
+            cfg_mod.save_config(ko_cfg, path=ko_path)
+            reloaded = cfg_mod.load_config(path=ko_path, create_if_missing=False)
+            self.assertEqual(reloaded["language"], "ko")
+            bq_ko, _ = gcp_client.make_demo_snapshot(reloaded)
             self.assertEqual(bq_ko.currency, "KRW")
             self.assertAlmostEqual(bq_ko.original_amount, 13436.0, places=2)
 
@@ -307,13 +301,22 @@ class TestValidationAndParsing(unittest.TestCase):
             self.assertEqual(decoded["exp"], now + 3600)
 
     def test_make_demo_snapshot(self) -> None:
-        cfg = copy.deepcopy(cfg_mod.DEFAULT_CONFIG)
-        bq, mon = gcp_client.make_demo_snapshot(cfg)
-        self.assertTrue(bq.is_demo)
-        self.assertTrue(mon.is_demo)
-        self.assertAlmostEqual(bq.remaining_amount, 10947.09, places=2)
-        self.assertAlmostEqual(bq.original_amount, 13436.0, places=2)
-        self.assertAlmostEqual(bq.remaining_pct, 10947.09 / 13436.0 * 100.0, places=2)
+        cfg_en = copy.deepcopy(cfg_mod.DEFAULT_CONFIG)
+        bq_en, mon_en = gcp_client.make_demo_snapshot(cfg_en)
+        self.assertTrue(bq_en.is_demo)
+        self.assertTrue(mon_en.is_demo)
+        self.assertEqual(bq_en.currency, "USD")
+        self.assertAlmostEqual(bq_en.remaining_amount, 238.80, places=2)
+        self.assertAlmostEqual(bq_en.original_amount, 300.00, places=2)
+        self.assertAlmostEqual(bq_en.remaining_pct, 238.80 / 300.00 * 100.0, places=2)
+
+        cfg_ko = copy.deepcopy(cfg_mod.DEFAULT_CONFIG)
+        cfg_ko["language"] = "ko"
+        bq_ko, mon_ko = gcp_client.make_demo_snapshot(cfg_ko)
+        self.assertEqual(bq_ko.currency, "KRW")
+        self.assertAlmostEqual(bq_ko.remaining_amount, 10947.09, places=2)
+        self.assertAlmostEqual(bq_ko.original_amount, 13436.0, places=2)
+        self.assertAlmostEqual(bq_ko.remaining_pct, 10947.09 / 13436.0 * 100.0, places=2)
 
     def test_gemini_38_flash_pricing_rate(self) -> None:
         pricing = cfg_mod.DEFAULT_CONFIG["vertex_pricing_usd_per_1m"]
@@ -394,6 +397,7 @@ class TestValidationAndParsing(unittest.TestCase):
 
     def test_build_state_payload_demo_live_and_error(self) -> None:
         cfg = copy.deepcopy(cfg_mod.DEFAULT_CONFIG)
+        cfg["language"] = "ko"
         bq_demo, mon_demo = gcp_client.make_demo_snapshot(cfg)
         demo_state = widget_mod.build_state_payload(cfg, bq_demo, mon_demo)
         self.assertTrue(demo_state["is_demo"])
@@ -853,11 +857,11 @@ class TestValidationAndParsing(unittest.TestCase):
 
     def test_language_config_payload_and_taskbar(self) -> None:
         cfg_default = cfg_mod.validate_and_clamp_config({})
-        self.assertEqual(cfg_default["language"], "ko")
-        cfg_en = cfg_mod.validate_and_clamp_config({"language": "en"})
-        self.assertEqual(cfg_en["language"], "en")
+        self.assertEqual(cfg_default["language"], "en")
+        cfg_ko_val = cfg_mod.validate_and_clamp_config({"language": "ko"})
+        self.assertEqual(cfg_ko_val["language"], "ko")
         cfg_bad = cfg_mod.validate_and_clamp_config({"language": "fr"})
-        self.assertEqual(cfg_bad["language"], "ko")
+        self.assertEqual(cfg_bad["language"], "en")
 
         app = widget_mod.GcpCreditWebViewApp(smoke_test=True)
         res_en = app.set_language("en")
@@ -883,6 +887,39 @@ class TestValidationAndParsing(unittest.TestCase):
         _, _, _, row2_ko = taskbar_band._format_lines(state_ko, dark=True)
         self.assertIn("오늘", row2_ko)
         self.assertIn("1시간", row2_ko)
+
+    def test_open_settings_from_tray_does_not_show_hidden_main(self) -> None:
+        from unittest import mock
+
+        app = widget_mod.GcpCreditWebViewApp(smoke_test=True)
+        app._hidden = True
+        with mock.patch.object(app, "show_window") as mock_show, mock.patch.object(
+            app, "open_settings_window"
+        ) as mock_open:
+            app.open_settings_from_tray()
+            mock_show.assert_not_called()
+            mock_open.assert_called_once()
+
+    def test_csv_watch_dir_config_and_setter(self) -> None:
+        self.assertEqual(cfg_mod.resolve_csv_watch_dir(""), Path.home() / "Downloads")
+        self.assertEqual(cfg_mod.resolve_csv_watch_dir(None), Path.home() / "Downloads")
+
+        with tempfile.TemporaryDirectory() as td:
+            custom_dir = Path(td) / "csv_in"
+            custom_dir.mkdir()
+            self.assertEqual(cfg_mod.resolve_csv_watch_dir(str(custom_dir)), custom_dir)
+
+            app = widget_mod.GcpCreditWebViewApp(smoke_test=True)
+            res = app.set_csv_watch_dir(str(custom_dir))
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["watch_dir"], str(custom_dir))
+            self.assertEqual(res["resolved_dir"], str(custom_dir))
+            self.assertEqual(app.app_config["csv_sync"]["watch_dir"], str(custom_dir))
+
+            res_reset = app.set_csv_watch_dir("")
+            self.assertTrue(res_reset["ok"])
+            self.assertEqual(res_reset["watch_dir"], "")
+            self.assertEqual(res_reset["resolved_dir"], str(Path.home() / "Downloads"))
 
     def test_resolve_app_dirs_source_frozen_and_portable(self) -> None:
         import tempfile

@@ -5,7 +5,7 @@
   "bq_table": "your-project-id.billing_export.gcp_billing_export_v1_XXXXXX_XXXXXX_XXXXXX",
   "bq_location": "",
   "console_authuser": "",
-  "language": "ko",
+  "language": "en",
   "currency": "auto",
   "detected_currency": "",
   "bq_refresh_minutes": 15,
@@ -81,6 +81,7 @@
   },
   "csv_sync": {
     "watch_downloads": true,
+    "watch_dir": "",
     "auto_cleanup": true,
     "last_csv_hash": "",
     "last_synced_at": ""

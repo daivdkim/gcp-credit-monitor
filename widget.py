@@ -26,6 +26,7 @@ from config import (
     format_money,
     load_config,
     normalize_currency_code,
+    resolve_csv_watch_dir,
     save_config,
     validate_and_clamp_config,
 )
@@ -91,7 +92,7 @@ MAIN_WIDTH = 384 + SHADOW_PAD * 2
 INITIAL_HEIGHT = 406 + SHADOW_PAD * 2
 COMPACT_HEIGHT = 86 + SHADOW_PAD * 2
 SETTINGS_WIDTH = 468 + SHADOW_PAD * 2
-SETTINGS_HEIGHT = 560 + SHADOW_PAD * 2
+SETTINGS_HEIGHT = 592 + SHADOW_PAD * 2
 
 
 def format_krw(amount: float, symbol: str = "₩") -> str:
@@ -498,6 +499,7 @@ def build_state_payload(
         "renewal_reminder": renewal_reminder,
         "credits_alert": credits_alert,
         "csv_sync_notice": str(csv_sync_notice or ""),
+        "default_watch_dir": str(Path.home() / "Downloads"),
         "expiry_text": expiry_text,
         "expiry_level": expiry_level,
         "remaining_text": format_money(bq.remaining_amount, cur_code, sym),
@@ -681,6 +683,12 @@ class WidgetApi:
 
     def toggle_watch_downloads(self, enabled: bool) -> dict[str, Any]:
         return self._app.toggle_watch_downloads(bool(enabled))
+
+    def browse_csv_watch_dir(self) -> str:
+        return self._app.browse_csv_watch_dir()
+
+    def set_csv_watch_dir(self, folder_path: str) -> dict[str, Any]:
+        return self._app.set_csv_watch_dir(str(folder_path or ""))
 
     def set_language(self, lang: str) -> dict[str, Any]:
         return self._app.set_language(str(lang or "ko"))
@@ -1021,6 +1029,42 @@ class GcpCreditWebViewApp:
         self._push_state()
         return {"ok": True, "watch_downloads": bool(enabled)}
 
+    def browse_csv_watch_dir(self) -> str:
+        import webview
+
+        target_win = self._settings_window if (self._settings_open and self._settings_window is not None) else self._window
+        if target_win is None:
+            return ""
+        try:
+            dialog_type = getattr(webview.FileDialog, "FOLDER", 20)
+            with self._lock:
+                cur_raw = (self.app_config.get("csv_sync") or {}).get("watch_dir")
+            cur_dir = resolve_csv_watch_dir(cur_raw)
+            kwargs: dict[str, Any] = {"allow_multiple": False}
+            if cur_dir.exists():
+                kwargs["directory"] = str(cur_dir)
+            result = target_win.create_file_dialog(dialog_type, **kwargs)
+            if result and len(result) > 0:
+                return str(result[0])
+        except Exception:
+            pass
+        return ""
+
+    def set_csv_watch_dir(self, folder_path: str) -> dict[str, Any]:
+        clean = str(folder_path or "").strip()
+        with self._lock:
+            cs = self.app_config.setdefault("csv_sync", {})
+            cs["watch_dir"] = clean
+            if not self.smoke_test:
+                save_config(self.app_config)
+        self._sync_csv_watcher()
+        self._push_state()
+        return {
+            "ok": True,
+            "watch_dir": clean,
+            "resolved_dir": str(resolve_csv_watch_dir(clean)),
+        }
+
     def set_language(self, lang: str) -> dict[str, Any]:
         clean_lang = "en" if str(lang or "ko").strip().lower() == "en" else "ko"
         with self._lock:
@@ -1052,7 +1096,6 @@ class GcpCreditWebViewApp:
             pass
 
     def open_settings_from_tray(self) -> None:
-        self.show_window()
         self.open_settings_window()
 
     def open_settings_window(self) -> None:
@@ -1072,13 +1115,18 @@ class GcpCreditWebViewApp:
             pass
 
         wa_l, wa_t, wa_r, wa_b = _work_area()
-        try:
-            mx, my = int(self._window.x), int(self._window.y)
-            mw, mh = int(self._window.width), int(self._window.height)
-        except Exception:
-            mx, my, mw, mh = (wa_r - MAIN_WIDTH) // 2, (wa_b - INITIAL_HEIGHT) // 2, MAIN_WIDTH, INITIAL_HEIGHT
-        sx = mx + (mw - SETTINGS_WIDTH) // 2
-        sy = my + (mh - SETTINGS_HEIGHT) // 2
+        is_main_hidden = bool(self._hidden)
+        if is_main_hidden:
+            sx = wa_l + (wa_r - wa_l - SETTINGS_WIDTH) // 2
+            sy = wa_t + (wa_b - wa_t - SETTINGS_HEIGHT) // 2
+        else:
+            try:
+                mx, my = int(self._window.x), int(self._window.y)
+                mw, mh = int(self._window.width), int(self._window.height)
+            except Exception:
+                mx, my, mw, mh = (wa_r - MAIN_WIDTH) // 2, (wa_b - INITIAL_HEIGHT) // 2, MAIN_WIDTH, INITIAL_HEIGHT
+            sx = mx + (mw - SETTINGS_WIDTH) // 2
+            sy = my + (mh - SETTINGS_HEIGHT) // 2
         sx = max(wa_l + 12, min(sx, wa_r - SETTINGS_WIDTH - 12))
         sy = max(wa_t + 12, min(sy, wa_b - SETTINGS_HEIGHT - 12))
 
@@ -1091,13 +1139,18 @@ class GcpCreditWebViewApp:
             if settings_form is not None:
                 try:
                     def _show_owned() -> None:
-                        if main_form is not None:
-                            try:
+                        try:
+                            if is_main_hidden:
+                                settings_form.Owner = None
+                                settings_form.TopMost = bool(
+                                    (self.app_config.get("window") or {}).get("always_on_top", True)
+                                )
+                            elif main_form is not None:
                                 if settings_form.Owner != main_form:
                                     settings_form.Owner = main_form
                                 settings_form.TopMost = bool(main_form.TopMost)
-                            except Exception:
-                                pass
+                        except Exception:
+                            pass
                         if already_open:
                             settings_form.Activate()
                             return
@@ -1136,7 +1189,7 @@ class GcpCreditWebViewApp:
 
     def close_settings_window(self, restore_opacity: bool = True) -> None:
         self._settings_open = False
-        if restore_opacity:
+        if restore_opacity and not self._hidden:
             opacity = float((self.app_config.get("window") or {}).get("opacity", 1.0))
             self.set_opacity(opacity)
         if self._settings_window is None:
@@ -1235,7 +1288,7 @@ class GcpCreditWebViewApp:
                     win[wk] = draft_cfg["window"][wk]
         if isinstance(draft_cfg.get("csv_sync"), dict):
             cs = merged.setdefault("csv_sync", {})
-            for ck in ("watch_downloads", "auto_cleanup"):
+            for ck in ("watch_downloads", "watch_dir", "auto_cleanup"):
                 if ck in draft_cfg["csv_sync"]:
                     cs[ck] = draft_cfg["csv_sync"][ck]
         return validate_and_clamp_config(merged)
@@ -1292,10 +1345,16 @@ class GcpCreditWebViewApp:
             enabled = bool(cs.get("watch_downloads", True))
             auto_cleanup = bool(cs.get("auto_cleanup", True))
             last_hash = str(cs.get("last_csv_hash") or "")
+            target_dir = resolve_csv_watch_dir(cs.get("watch_dir"))
         if enabled:
+            if self._csv_watcher is not None and self._csv_watcher.watch_dir != target_dir:
+                old_w = self._csv_watcher
+                self._csv_watcher = None
+                old_w.stop()
             if self._csv_watcher is None:
                 self._csv_watcher = DownloadsCsvWatcher(
                     on_imported=self._on_watcher_csv_imported,
+                    watch_dir=target_dir,
                     auto_cleanup=auto_cleanup,
                     initial_hash=last_hash,
                 )
@@ -1828,7 +1887,7 @@ def main(argv: list[str] | None = None) -> int:
         if not mutex.acquired:
             if sys.platform == "win32":
                 try:
-                    lang = str(load_config(create_if_missing=False).get("language") or detect_system_language()).lower()
+                    lang = str(load_config(create_if_missing=False).get("language") or "en").lower()
                     is_en = lang == "en"
                     msg = "GCP Credit Monitor is already running." if is_en else "이미 위젯이 실행 중입니다."
                     title = "GCP Credit Monitor" if is_en else "GCP 크레딧 모니터"

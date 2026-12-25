@@ -152,7 +152,7 @@ Settings are persisted locally in `config.json` (project folder when running fro
 | `bq_table` | `string` | `""` | Auto-detected when empty (`project.dataset.gcp_billing_export_v1_*`) |
 | `bq_location` | `string` | `""` | BigQuery dataset region (e.g., `asia-northeast3`) |
 | `console_authuser` | `string` | `""` | Optional Google account email/index for `?authuser=` console links |
-| `language` | `"ko" \| "en"` | `auto (OS)` | Auto-detected from Windows UI language on first launch (`ko` / `en`) |
+| `language` | `"ko" \| "en"` | `"en"` | First launch defaults to English; switch live to Korean in Settings |
 | `currency` | `"auto" \| "KRW" \| "USD" \| "EUR" \| "JPY" \| "GBP"` | `"auto"` | Auto-detects from BigQuery/CSV (defaults to `USD` in EN / `KRW` in KO DEMO) |
 | `bq_refresh_minutes` | `int` | `15` | Clamped to `5..1440` |
 | `monitoring_enabled` | `bool` | `true` | Enable/disable Vertex AI Cloud Monitoring polling |
@@ -161,7 +161,8 @@ Settings are persisted locally in `config.json` (project folder when running fro
 | `window.opacity` | `float` | `1.0` | Clamped to `0.35..1.0` |
 | `window.locked` | `bool` | `false` | Locks widget dragging across all views |
 | `window.taskbar_mode` | `bool` | `true` | Shows native Windows taskbar strip |
-| `csv_sync.watch_downloads` | `bool` | `true` | Auto-imports GCP Credits CSV from `~/Downloads` |
+| `csv_sync.watch_downloads` | `bool` | `true` | Auto-imports GCP Credits CSV from the watch folder |
+| `csv_sync.watch_dir` | `string` | `""` | Custom CSV watch folder path (empty = `~/Downloads`) |
 | `csv_sync.auto_cleanup` | `bool` | `true` | Sends imported CSV files to the Recycle Bin |
 
 > Optional local fonts (`ui/fonts/InterVariable.woff2`, `ui/fonts/BerkeleyMonoVariable.woff2`) are excluded from the repository and `.exe`; if absent, the widget cleanly falls back to system fonts (`Noto Sans KR`, `Segoe UI`, `Cascadia Mono`).
