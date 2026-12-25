@@ -152,7 +152,7 @@ python widget.py --smoke-test
 | `bq_table` | `string` | `""` | 비우면 자동 감지 (`project.dataset.gcp_billing_export_v1_*`) |
 | `bq_location` | `string` | `""` | BigQuery 리전 (예: `asia-northeast3`) |
 | `console_authuser` | `string` | `""` | 콘솔 링크용 Google 계정 이메일/인덱스 (`?authuser=`) |
-| `language` | `"ko" \| "en"` | `"ko"` | 위젯·작업 표시줄·트레이 표시 언어 |
+| `language` | `"ko" \| "en"` | `OS 자동` | 첫 실행 시 Windows 언어 자동 감지 (`ko` / `en`) |
 | `currency` | `"auto" \| "KRW" \| "USD" \| "EUR" \| "JPY" \| "GBP"` | `"auto"` | BigQuery/CSV 통화 자동 감지 (DEMO 시 한국어 `₩` / 영어 `$`) |
 | `bq_refresh_minutes` | `int` | `15` | `5..1440` 범위 강제 |
 | `monitoring_enabled` | `bool` | `true` | Vertex AI Cloud Monitoring 조회 여부 |

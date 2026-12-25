@@ -70,6 +70,31 @@ class TestConfig(unittest.TestCase):
             self.assertEqual(loaded["bq_refresh_minutes"], 15)
             self.assertEqual(loaded["monitoring_refresh_seconds"], 180)
 
+    def test_load_missing_detects_os_language(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            en_path = Path(tmpdir) / "en_cfg.json"
+            with mock.patch.object(cfg_mod, "detect_system_language", return_value="en"):
+                cfg_en = cfg_mod.load_config(path=en_path, create_if_missing=True)
+            self.assertEqual(cfg_en["language"], "en")
+            bq_en, _ = gcp_client.make_demo_snapshot(cfg_en)
+            self.assertEqual(bq_en.currency, "USD")
+            self.assertAlmostEqual(bq_en.original_amount, 300.0, places=2)
+
+            # Existing config preserves saved language even if OS reports 'ko'
+            with mock.patch.object(cfg_mod, "detect_system_language", return_value="ko"):
+                reloaded = cfg_mod.load_config(path=en_path, create_if_missing=False)
+            self.assertEqual(reloaded["language"], "en")
+
+            ko_path = Path(tmpdir) / "ko_cfg.json"
+            with mock.patch.object(cfg_mod, "detect_system_language", return_value="ko"):
+                cfg_ko = cfg_mod.load_config(path=ko_path, create_if_missing=True)
+            self.assertEqual(cfg_ko["language"], "ko")
+            bq_ko, _ = gcp_client.make_demo_snapshot(cfg_ko)
+            self.assertEqual(bq_ko.currency, "KRW")
+            self.assertAlmostEqual(bq_ko.original_amount, 13436.0, places=2)
+
 
 class TestValidationAndParsing(unittest.TestCase):
     def test_validate_bq_table_valid_and_invalid(self) -> None:

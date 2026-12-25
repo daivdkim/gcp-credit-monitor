@@ -22,6 +22,7 @@ from config import (
     BUNDLE_DIR,
     DATA_DIR,
     currency_symbol_for,
+    detect_system_language,
     format_money,
     load_config,
     normalize_currency_code,
@@ -1750,8 +1751,9 @@ class GcpCreditWebViewApp:
         init_h = COMPACT_HEIGHT if compact else INITIAL_HEIGHT
         x, y = self._initial_position(MAIN_WIDTH, init_h)
 
+        is_en = str(self.app_config.get("language") or "ko").strip().lower() == "en"
         self._window = webview.create_window(
-            title="GCP 크레딧 모니터",
+            title="GCP Credit Monitor" if is_en else "GCP 크레딧 모니터",
             url=str(UI_INDEX_PATH),
             js_api=self._api,
             width=MAIN_WIDTH,
@@ -1774,7 +1776,7 @@ class GcpCreditWebViewApp:
         self._window.events.closed += self._on_closed
 
         self._settings_window = webview.create_window(
-            title="GCP 크레딧 설정",
+            title="GCP Credit Monitor Settings" if is_en else "GCP 크레딧 설정",
             url=str(UI_INDEX_PATH),
             js_api=self._settings_api,
             width=SETTINGS_WIDTH,
@@ -1826,9 +1828,11 @@ def main(argv: list[str] | None = None) -> int:
         if not mutex.acquired:
             if sys.platform == "win32":
                 try:
-                    ctypes.windll.user32.MessageBoxW(
-                        0, "이미 위젯이 실행 중입니다.", "GCP 크레딧 모니터", 0x40
-                    )
+                    lang = str(load_config(create_if_missing=False).get("language") or detect_system_language()).lower()
+                    is_en = lang == "en"
+                    msg = "GCP Credit Monitor is already running." if is_en else "이미 위젯이 실행 중입니다."
+                    title = "GCP Credit Monitor" if is_en else "GCP 크레딧 모니터"
+                    ctypes.windll.user32.MessageBoxW(0, msg, title, 0x40)
                 except Exception:
                     pass
             return 0
