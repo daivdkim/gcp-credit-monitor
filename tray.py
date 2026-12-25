@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 import icons
 
@@ -19,14 +19,14 @@ except ImportError:
 
 def _status_color(remaining_pct: float | None, is_demo: bool, has_error: bool) -> str:
     if has_error:
-        return "#EB5757"
+        return "#FFD1D1"
     if is_demo or remaining_pct is None:
-        return "#6D78D5"
+        return "#C7CEFF"
     if remaining_pct >= 40.0:
-        return "#4CB782"
+        return "#5CE09C"
     if remaining_pct >= 15.0:
-        return "#F2994A"
-    return "#EB5757"
+        return "#F6AD55"
+    return "#FCA5A5"
 
 
 def render_tray_icon(
@@ -34,44 +34,12 @@ def render_tray_icon(
     is_demo: bool = False,
     has_error: bool = False,
 ) -> Image.Image:
-    """Draw a crisp 64x64 Indigo Cloud Badge tray icon on a white squircle with status dot."""
-    size = 64
-    scale = 2
-    px = size * scale
-    img = Image.new("RGBA", (px, px), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-
-    # Crisp white squircle base (matches Desktop icon & light widget)
-    pad = 4 * scale
-    radius = 15 * scale
-    draw.rounded_rectangle(
-        (pad, pad, px - pad, px - pad),
-        radius=radius,
-        fill="#FFFFFF",
-        outline="#DEDEDE",
-        width=2 * scale,
-    )
-
-    # Centered Indigo Cloud Badge mark (shifted slightly up so status dot stays clear)
-    mark_size = int(round(px * 0.72))
-    mark = icons.draw_gcp_icon(
-        size=mark_size,
+    """Render full-bleed 64x64 Indigo Cloud Badge with a single dynamic status pip."""
+    return icons.draw_gcp_icon(
+        size=64,
         monochrome_color="#EB5757" if has_error else None,
+        pip_color=_status_color(remaining_pct, is_demo, has_error),
     )
-    offset_x = (px - mark_size) // 2
-    offset_y = (px - mark_size) // 2 - 2 * scale
-    img.alpha_composite(mark, (offset_x, offset_y))
-
-    # Compact bottom-right status indicator dot (with clean white halo cutout)
-    dot_color = _status_color(remaining_pct, is_demo, has_error)
-    dot_r = 6.5 * scale
-    halo_r = 9.0 * scale
-    cx = px - 10.5 * scale
-    cy = px - 10.5 * scale
-    draw.ellipse((cx - halo_r, cy - halo_r, cx + halo_r, cy + halo_r), fill="#FFFFFF")
-    draw.ellipse((cx - dot_r, cy - dot_r, cx + dot_r, cy + dot_r), fill=dot_color)
-
-    return img.resize((size, size), Image.Resampling.LANCZOS)
 
 
 class TrayController:

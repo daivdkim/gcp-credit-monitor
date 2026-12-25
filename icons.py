@@ -245,7 +245,11 @@ def _make_cloud_mask(canvas_px: int, expand: float = 0.0) -> Image.Image:
     return mask
 
 
-def draw_gcp_icon(size: int = 16, monochrome_color: str | None = None) -> Image.Image:
+def draw_gcp_icon(
+    size: int = 16,
+    monochrome_color: str | None = None,
+    pip_color: str | None = None,
+) -> Image.Image:
     """Original Indigo Cloud Badge icon (4x supersampled pure Pillow, trademark-safe)."""
     px = max(64, int(size) * SUPERSAMPLE)
     u = px / 100.0
@@ -282,9 +286,15 @@ def draw_gcp_icon(size: int = 16, monochrome_color: str | None = None) -> Image.
     oy = (px - cloud_size) // 2 + int(round(2 * u))
     out.paste(cloud_layer, (ox, oy), cloud_mask)
 
-    # Top-right status pip (emerald normally, soft blush in error monochrome mode)
-    pip_color = (255, 209, 209, 255) if monochrome_color is not None else (92, 224, 156, 255)
-    ImageDraw.Draw(out).ellipse([70 * u, 19 * u, 83 * u, 32 * u], fill=pip_color)
+    # Top-right status pip (explicit hex override, soft blush on error monochrome, emerald default)
+    if pip_color is not None:
+        pc = pip_color.lstrip("#")
+        pip_rgba = (int(pc[0:2], 16), int(pc[2:4], 16), int(pc[4:6], 16), 255)
+    elif monochrome_color is not None:
+        pip_rgba = (255, 209, 209, 255)
+    else:
+        pip_rgba = (92, 224, 156, 255)
+    ImageDraw.Draw(out).ellipse([70 * u, 19 * u, 83 * u, 32 * u], fill=pip_rgba)
 
     return _finish(out, size)
 
