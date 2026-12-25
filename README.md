@@ -2,7 +2,7 @@
 
 **English** | [한국어](README.ko.md)
 
-[![Version](https://img.shields.io/badge/version-1.0.0-5E6AD2.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.0-5E6AD2.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-4CB782.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D6.svg)](https://www.microsoft.com/windows)
@@ -51,7 +51,7 @@ Check installed version:
 
 ```powershell
 python widget.py --version
-# gcp-credit-monitor 1.0.0
+# gcp-credit-monitor 1.1.0
 ```
 
 ## Initial Configuration (Free Tier · Direct Links)
@@ -88,7 +88,7 @@ Follow these one-time steps using the direct Google Cloud Console links below:
 **Just 2 clicks — no manual file picking:**
 1. In the widget, click **`List N ›` → `Get CSV in GCP Console`** (or open **[Billing → Credits](https://console.cloud.google.com/billing/credits)** directly).
 2. Click **Download CSV** on that page — **that's it.**
-3. The widget watches your `Downloads` folder, automatically imports the updated balances & expiry dates within ~2 seconds, and sends the used CSV file to the Recycle Bin.
+3. The widget watches your `Downloads` folder (or any custom folder set under **`Settings → General → Auto-sync CSV`**), automatically imports the updated balances & expiry dates within ~2 seconds, and sends the used CSV file to the Recycle Bin **only after a successful import**.
 
 **Other easy ways:**
 - **Drag and drop** any GCP credits CSV onto the Credits window, or
@@ -123,7 +123,7 @@ Build the standalone Windows executable locally:
 | `widget.py` | `pywebview` (Edge WebView2) host, `WidgetApi` JS bridge, DirectComposition glass corners, scheduler |
 | `ui/index.html` / `ui/tokens.css` | Minimal light UI, live `ko`/`en` i18n, credits list, pre-warmed Settings popup |
 | `gcp_client.py` | Pure-Python RS256 OAuth2 JWT auth, BigQuery & Cloud Monitoring REST client, CSV parser |
-| `csv_watcher.py` | `Downloads` 2s poller, KR/EN header validation, SHA-256 deduplication, Recycle Bin cleanup |
+| `csv_watcher.py` | Configurable watch folder 2s poller, KR/EN header validation, SHA-256 deduplication, success-only Recycle Bin cleanup |
 | `taskbar_band.py` | Native Win32 taskbar strip (hybrid offscreen ClearType + `UpdateLayeredWindow`) |
 | `tray.py` / `icons.py` | Original Indigo Cloud Badge icon renderer (pure Pillow) and dynamic bilingual `pystray` tray menu |
 | `config.py` / `startup.py` | Config validation/path resolution (source & `.exe`), atomic writes, Windows startup registration, single-instance mutex |
@@ -132,12 +132,13 @@ Build the standalone Windows executable locally:
 
 ## Features
 
+- **Multi-Currency Support (`auto`, `KRW`, `USD`, `EUR`, `JPY`, `GBP`)** — Auto-detects currency from BigQuery billing data and downloaded GCP credits CSVs (formatting `KRW`/`JPY` with 0 decimals and `USD`/`EUR`/`GBP` with 2 decimals).
 - **Credit Balance Tracking (BigQuery)** — Auto-detects `gcp_billing_export_v1_*` tables and computes per-credit-ID `PROMOTION` deductions (preventing double-deduction from `DISCOUNT` promos).
-- **Live Vertex AI Token & Cost Monitor (Cloud Monitoring)** — Tracks today & last-1h `IN` / `OUT` / `CACHE` tokens and per-model estimated costs every 60s.
-- **Credits List & Downloads Auto-Sync** — Just download the CSV from GCP Console and the widget imports it automatically (and moves it to the Recycle Bin), plus drag-and-drop, `Ctrl+V` table paste, safe archive/restore, and monthly renewal reminders.
-- **Native Taskbar Strip & System Tray** — Crisp ClearType Windows taskbar strip with hover highlight, tooltip, and right-click menu.
+- **Live Vertex AI Token & Cost Monitor (Cloud Monitoring)** — Tracks today & last-1h `IN` / `OUT` / `CACHE` tokens and per-model estimated costs every 60s (kept in USD for non-KRW accounts).
+- **Credits List & Folder Auto-Sync** — Just download the CSV from GCP Console into `Downloads` (or any custom folder picked in Settings) and the widget imports it automatically and moves it to the Recycle Bin **only on success**, plus drag-and-drop, `Ctrl+V` table paste, safe archive/restore, and monthly renewal reminders.
+- **Native Taskbar Strip & System Tray** — Crisp ClearType Windows taskbar strip with hover highlight, tooltip, clean right-click menu, standalone tray Settings popup (keeps hidden main widget hidden), and full-bleed Indigo Cloud Badge tray icon.
 - **Clean Desktop UX** — `8px` DirectComposition rounded corners with soft drop shadow on Windows 10/11, compact bar mode, position lock with clickable padlock badge, always-on-top pin, opacity slider, and instant-closing Settings popup (`~50ms`).
-- **Bilingual UI (`ko` / `en`)** — Instant live switching across all views, taskbar strip, tray menu, and backend messages.
+- **Bilingual UI (`ko` / `en`)** — Starts in English (`$`) on first launch with instant live switching to Korean (`₩`) across all views, taskbar strip, tray menu, and backend messages.
 - **Free-Tier Guardrails** — BigQuery interval clamped to `>= 5 min` (default `15 min`), Monitoring interval `>= 60 s` (default `60 s`), `maximumBytesBilled = 100 MB` per query, date-partitioned scanning (~3% of the 1 TiB monthly free tier).
 
 ## Configuration

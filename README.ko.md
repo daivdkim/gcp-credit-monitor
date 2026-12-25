@@ -2,7 +2,7 @@
 
 [English](README.md) | **한국어**
 
-[![Version](https://img.shields.io/badge/version-1.0.0-5E6AD2.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.0-5E6AD2.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-4CB782.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D6.svg)](https://www.microsoft.com/windows)
@@ -51,7 +51,7 @@ pip install -r requirements.txt
 
 ```powershell
 python widget.py --version
-# gcp-credit-monitor 1.0.0
+# gcp-credit-monitor 1.1.0
 ```
 
 ## 초기 설정 (추가 요금 ₩0 · 링크 바로가기)
@@ -88,7 +88,7 @@ python widget.py --version
 **사용 방법 (파일을 직접 고를 필요 없음):**
 1. 위젯에서 **`목록 N ›` → `GCP 콘솔에서 CSV 받기`** 를 클릭합니다. *(또는 **[결제 → 크레딧](https://console.cloud.google.com/billing/credits)** 직접 이동)*
 2. 열린 페이지에서 **`CSV 다운로드`** 버튼만 누르면 **끝입니다.**
-3. 위젯이 `다운로드` 폴더를 지켜보고 있다가 **약 2초 안에 새 잔액과 만료일을 자동 반영**하고, 다 쓴 CSV 파일은 **휴지통으로 깔끔하게 정리**해 줍니다.
+3. 위젯이 `다운로드` 폴더(또는 **`설정 → 일반 → CSV 자동 반영`** 에서 지정한 폴더)를 지켜보고 있다가 **약 2초 안에 새 잔액과 만료일을 자동 반영**하고, **반영에 성공했을 때만** 다 쓴 CSV 파일을 **휴지통으로 깔끔하게 정리**해 줍니다.
 
 **다른 방법도 가능합니다:**
 - 크레딧 목록 창으로 CSV 파일을 **드래그 앤 드롭**하거나,
@@ -123,7 +123,7 @@ python widget.py --smoke-test
 | `widget.py` | `pywebview` (Edge WebView2) 호스트, `WidgetApi` JS 브리지, DirectComposition 라운드 창, 스케줄러 |
 | `ui/index.html` / `ui/tokens.css` | 미니멀 라이트 UI, 한/영 실시간 전환, 크레딧 목록, 사전 워밍 설정 팝업 |
 | `gcp_client.py` | 순수 Python RS256 OAuth2 JWT 인증, BigQuery/Cloud Monitoring REST 클라이언트, CSV 파서 |
-| `csv_watcher.py` | `Downloads` 폴더 2초 감시, 한/영 헤더 검증, SHA-256 중복 방지, 휴지통 자동 정리 |
+| `csv_watcher.py` | 사용자 지정 감시 폴더 2초 감시, 한/영 헤더 검증, SHA-256 중복 방지, 성공 시에만 휴지통 정리 |
 | `taskbar_band.py` | 네이티브 Win32 작업 표시줄 스트립 (오프스크린 ClearType + `UpdateLayeredWindow`) |
 | `tray.py` / `icons.py` | 오리지널 인디고 클라우드 배지 아이콘 렌더링(순수 Pillow) 및 다국어 `pystray` 트레이 메뉴 |
 | `config.py` / `startup.py` | 설정 검증·경로 해석(소스/`.exe` 겸용), 원자적 저장, Windows 시작프로그램 등록, 중복 실행 방지 뮤텍스 |
@@ -132,12 +132,13 @@ python widget.py --smoke-test
 
 ## 주요 기능
 
+- **다중 통화 지원 (`auto`, `KRW`, `USD`, `EUR`, `JPY`, `GBP`)** — BigQuery 결제 데이터·크레딧 CSV에서 통화를 자동 감지(원화·엔화 0자리, 달러·유로·파운드 2자리 표시).
 - **크레딧 잔액 추적 (BigQuery)** — `gcp_billing_export_v1_*` 테이블 자동 감지, 크레딧 ID별 `PROMOTION` 차감 계산(`DISCOUNT` 프로모션 중복 차감 방지).
-- **Vertex AI 실시간 토큰 & 추정 비용 (Cloud Monitoring)** — 오늘 및 최근 1시간 `IN` / `OUT` / `CACHE` 토큰과 모델별 추정 비용(₩)을 60초 주기로 표시.
-- **크레딧 목록 & 다운로드 폴더 자동 반영** — GCP 콘솔에서 CSV만 받으면 자동 인식·휴지통 정리, 드래그 앤 드롭·`Ctrl+V` 지원, 지난 크레딧 아카이브·복원, 매월 갱신 알림.
-- **네이티브 작업 표시줄 스트립 & 시스템 트레이** — Windows 10/11 작업 표시줄에 자연스럽게 녹아드는 ClearType 스트립, 호버 효과, 툴팁, 우클릭 메뉴.
+- **Vertex AI 실시간 토큰 & 추정 비용 (Cloud Monitoring)** — 오늘 및 최근 1시간 `IN` / `OUT` / `CACHE` 토큰과 모델별 추정 비용을 60초 주기로 표시(비원화 계정은 달러 원가 그대로 표시).
+- **크레딧 목록 & 감시 폴더 자동 반영** — `Downloads`(또는 설정에서 지정한 폴더)에 CSV만 받으면 자동 인식·**성공 시에만** 휴지통 정리, 드래그 앤 드롭·`Ctrl+V` 지원, 지난 크레딧 아카이브·복원, 매월 갱신 알림.
+- **네이티브 작업 표시줄 스트립 & 시스템 트레이** — ClearType 스트립, 호버 효과, 툴팁, 간결한 우클릭 메뉴, 트레이에서 메인 창을 띄우지 않는 독립 설정 창, 풀블리드 인디고 클라우드 트레이 아이콘.
 - **깔끔한 데스크톱 UX** — Windows 10에서도 깔끔한 `8px` 안티앨리어싱 둥근 모서리와 소프트 그림자, 컴팩트 바, 위치 고정(자물쇠 배지 클릭 해제), 항상 위 고정, 투명도 슬라이더, 즉시 닫히는 설정 팝업(`~50ms`).
-- **한국어 / English 실시간 전환** — UI 전체, 작업 표시줄, 트레이 메뉴, 백엔드 알림 메시지까지 즉시 반영.
+- **영어 / 한국어 실시간 전환** — 최초 설치 시 영어(`$`)로 시작하며, 설정에서 UI 전체·작업 표시줄·트레이·알림을 한국어(`₩`)로 즉시 전환.
 - **무료 티어 안전장치** — BigQuery 최소 `5분`(기본 `15분`), Monitoring 최소 `60초`(기본 `60초`), 쿼리당 스캔 상한 `100 MB` (월 무료 1 TiB의 약 3% 수준).
 
 ## 설정 옵션

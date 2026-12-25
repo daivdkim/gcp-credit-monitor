@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-26
+
+### Added
+- **Multi-Currency Support (`auto`, `KRW`, `USD`, `EUR`, `JPY`, `GBP`)**: auto-detects account currency from BigQuery billing data and downloaded GCP credits CSVs (with a currency selector in Settings and dynamic budget symbol). Vertex AI estimated costs stay in USD when appropriate instead of applying the KRW FX rate.
+- **Custom CSV Auto-Sync Watch Folder (`csv_sync.watch_dir`)**: collapsible 1-line folder path bar directly under the `Auto-sync CSV` toggle in Settings → General (`Change` / `Default` buttons, immediate live watcher switching).
+- **Locale-Matched 2× Retina Screenshots**: updated English README screenshots to USD (`$`) and added a matching Korean KRW (`₩`) taskbar strip preview.
+
+### Changed
+- **English Default on First Launch**: fresh installs without `config.json` now start cleanly in English (`$`), with instant live switching to Korean (`₩`) in Settings. Existing saved configs keep their chosen language.
+- **Simplified Taskbar Right-Click Menu**: removed the redundant `Hide Taskbar Strip` item (already toggled inside Settings → General).
+- **Settings Popup Height**: increased from `560px` to `592px` so the expanded CSV watch folder bar fits cleanly without scrolling in both Korean and English.
+
+### Fixed
+- **Tray → Settings Focus**: opening Settings while the widget is hidden in the system tray no longer resurfaces the main widget; Settings opens standalone centered in the work area.
+- **Safe CSV Auto-Cleanup**: `DownloadsCsvWatcher` now updates its SHA-256 hash and sends processed CSV files to the Recycle Bin **strictly after a successful import**.
+- **System Tray Icon**: removed the redundant white squircle frame and duplicate bottom-right status dot so the tray shows the clean full-bleed Indigo Cloud Badge with a single dynamic status pip.
+
 ## [1.0.0] - 2026-12-25
 
 ### Added
