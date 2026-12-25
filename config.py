@@ -3,34 +3,12 @@
 from __future__ import annotations
 
 import copy
-import ctypes
 import json
-import locale
 import os
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any
-
-
-def detect_system_language() -> str:
-    """Detect OS UI language on first launch ('ko' for Korean Windows, 'en' otherwise)."""
-    if sys.platform == "win32":
-        try:
-            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-            k32.GetUserDefaultUILanguage.restype = ctypes.c_ushort
-            lang_id = int(k32.GetUserDefaultUILanguage())
-            if lang_id:
-                return "ko" if (lang_id & 0x3FF) == 0x12 else "en"
-        except Exception:
-            pass
-    try:
-        loc = (locale.getlocale()[0] or "").strip().lower()
-        if loc.startswith("ko"):
-            return "ko"
-    except Exception:
-        pass
-    return "en"
 
 
 def resolve_app_dirs(

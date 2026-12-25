@@ -921,6 +921,55 @@ class TestValidationAndParsing(unittest.TestCase):
             self.assertEqual(res_reset["watch_dir"], "")
             self.assertEqual(res_reset["resolved_dir"], str(Path.home() / "Downloads"))
 
+            # Missing folder state payload flag
+            missing_dir = Path(td) / "does_not_exist"
+            cfg_miss = copy.deepcopy(cfg_mod.DEFAULT_CONFIG)
+            cfg_miss["csv_sync"]["watch_downloads"] = True
+            cfg_miss["csv_sync"]["watch_dir"] = str(missing_dir)
+            bq_m, mon_m = gcp_client.make_demo_snapshot(cfg_miss)
+            self.assertTrue(widget_mod.build_state_payload(cfg_miss, bq_m, mon_m)["watch_dir_missing"])
+            cfg_miss["csv_sync"]["watch_downloads"] = False
+            self.assertFalse(widget_mod.build_state_payload(cfg_miss, bq_m, mon_m)["watch_dir_missing"])
+
+            # Existing CSV is imported immediately when skip_existing=False (newly picked custom folder)
+            import time
+
+            gcp_csv = (
+                "Credit name,Status,Remaining value,Original value,Credit ID,Start date,End date\n"
+                '"Free Trial","Available","$300.00","$300.00","trial-exist","Dec 1, 2026","Mar 1, 2027"\n'
+            )
+            (custom_dir / "already_here.csv").write_text(gcp_csv, encoding="utf-8-sig")
+            got: list[int] = []
+            watcher = csv_watcher.DownloadsCsvWatcher(
+                on_imported=lambda rows, _p, _d: (got.append(len(rows)) or True),
+                watch_dir=custom_dir,
+                auto_cleanup=False,
+                poll_interval=0.5,
+                stable_wait=0.05,
+                skip_existing=False,
+            )
+            watcher.start()
+            try:
+                deadline = time.monotonic() + 2.0
+                while not got and time.monotonic() < deadline:
+                    time.sleep(0.05)
+            finally:
+                watcher.stop()
+            self.assertEqual(got, [1])
+
+            # Missing -> restored dir status callback
+            statuses: list[bool] = []
+            sw = csv_watcher.DownloadsCsvWatcher(
+                on_imported=lambda *_args: True,
+                watch_dir=missing_dir,
+                auto_cleanup=False,
+                on_dir_status=statuses.append,
+            )
+            sw._scan_once()
+            missing_dir.mkdir()
+            sw._scan_once()
+            self.assertEqual(statuses, [False, True])
+
     def test_resolve_app_dirs_source_frozen_and_portable(self) -> None:
         import tempfile
 

@@ -22,7 +22,6 @@ from config import (
     BUNDLE_DIR,
     DATA_DIR,
     currency_symbol_for,
-    detect_system_language,
     format_money,
     load_config,
     normalize_currency_code,
@@ -477,6 +476,12 @@ def build_state_payload(
             else f"{first_active} 외 {active_cnt - 1}건"
         )
 
+    cs_cfg = config.get("csv_sync") or {}
+    resolved_watch_dir = resolve_csv_watch_dir(cs_cfg.get("watch_dir"))
+    watch_dir_missing = bool(cs_cfg.get("watch_downloads", True)) and not (
+        resolved_watch_dir.exists() and resolved_watch_dir.is_dir()
+    )
+
     return {
         "language": lang,
         "currency_code": cur_code,
@@ -500,6 +505,7 @@ def build_state_payload(
         "credits_alert": credits_alert,
         "csv_sync_notice": str(csv_sync_notice or ""),
         "default_watch_dir": str(Path.home() / "Downloads"),
+        "watch_dir_missing": watch_dir_missing,
         "expiry_text": expiry_text,
         "expiry_level": expiry_level,
         "remaining_text": format_money(bq.remaining_amount, cur_code, sym),
@@ -1057,12 +1063,14 @@ class GcpCreditWebViewApp:
             cs["watch_dir"] = clean
             if not self.smoke_test:
                 save_config(self.app_config)
-        self._sync_csv_watcher()
+        self._sync_csv_watcher(scan_existing_on_change=True)
         self._push_state()
+        resolved = resolve_csv_watch_dir(clean)
         return {
             "ok": True,
             "watch_dir": clean,
-            "resolved_dir": str(resolve_csv_watch_dir(clean)),
+            "resolved_dir": str(resolved),
+            "exists": resolved.exists() and resolved.is_dir(),
         }
 
     def set_language(self, lang: str) -> dict[str, Any]:
@@ -1321,11 +1329,14 @@ class GcpCreditWebViewApp:
         self.set_opacity(opacity)
 
         def _finish_save() -> None:
+            with self._lock:
+                prev_raw = str((self.app_config.get("csv_sync") or {}).get("watch_dir") or "").strip()
             if not self.smoke_test:
                 saved = save_config(clean)
                 with self._lock:
                     self.app_config = saved
-            self._sync_csv_watcher()
+            new_raw = str((clean.get("csv_sync") or {}).get("watch_dir") or "").strip()
+            self._sync_csv_watcher(scan_existing_on_change=bool(new_raw and new_raw != prev_raw))
             if str(clean.get("service_account_path") or "").strip() and not self.smoke_test:
                 self.refresh_all()
             else:
@@ -1337,7 +1348,7 @@ class GcpCreditWebViewApp:
             threading.Thread(target=_finish_save, daemon=True).start()
         return {"ok": True}
 
-    def _sync_csv_watcher(self) -> None:
+    def _sync_csv_watcher(self, scan_existing_on_change: bool = False) -> None:
         if self.smoke_test or self._closing:
             return
         with self._lock:
@@ -1345,18 +1356,23 @@ class GcpCreditWebViewApp:
             enabled = bool(cs.get("watch_downloads", True))
             auto_cleanup = bool(cs.get("auto_cleanup", True))
             last_hash = str(cs.get("last_csv_hash") or "")
-            target_dir = resolve_csv_watch_dir(cs.get("watch_dir"))
+            raw_watch_dir = str(cs.get("watch_dir") or "").strip()
+            target_dir = resolve_csv_watch_dir(raw_watch_dir)
         if enabled:
-            if self._csv_watcher is not None and self._csv_watcher.watch_dir != target_dir:
+            dir_changed = self._csv_watcher is not None and self._csv_watcher.watch_dir != target_dir
+            if dir_changed:
                 old_w = self._csv_watcher
                 self._csv_watcher = None
                 old_w.stop()
             if self._csv_watcher is None:
+                skip_existing = not (scan_existing_on_change and bool(raw_watch_dir))
                 self._csv_watcher = DownloadsCsvWatcher(
                     on_imported=self._on_watcher_csv_imported,
                     watch_dir=target_dir,
                     auto_cleanup=auto_cleanup,
                     initial_hash=last_hash,
+                    skip_existing=skip_existing,
+                    on_dir_status=lambda _exists: self._push_state(),
                 )
             else:
                 self._csv_watcher.set_auto_cleanup(auto_cleanup)

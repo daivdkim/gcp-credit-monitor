@@ -1331,6 +1331,45 @@
     background: var(--bg-sub);
     border-color: transparent;
   }
+  .folder-path-chip.missing {
+    border-color: var(--red-border);
+    background: var(--red-bg);
+    color: var(--red-text);
+  }
+  .folder-path-chip.missing svg {
+    color: var(--red);
+  }
+  .folder-warn-row {
+    padding: 4px 11px 6px;
+    background: var(--red-bg);
+    border-top: 1px solid var(--red-border);
+    color: var(--red-text);
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .folder-warn-row.hidden {
+    display: none;
+  }
+  .credits-watch-warn {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 9px;
+    margin-bottom: 8px;
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--red-border);
+    background: var(--red-bg);
+    color: var(--red-text);
+    font-size: 11.5px;
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+    font-family: var(--font-sans);
+  }
+  .credits-watch-warn.visible {
+    display: flex;
+  }
   .btn-xs.hidden {
     display: none;
   }
@@ -1836,6 +1875,10 @@
     </header>
 
     <div class="credits-body" id="creditsBody">
+      <button class="credits-watch-warn" id="creditsWatchDirWarn" type="button">
+        <span data-i18n="warn_watch_dir_short">CSV 감시 폴더를 찾을 수 없습니다.</span>
+        <span data-i18n="btn_open_settings_short">설정</span>
+      </button>
       <button class="credits-notice" id="creditsNoticeBanner" type="button">
         <span id="creditsNoticeText"></span>
         <span data-i18n="banner_get_csv">CSV 받기 ↗</span>
@@ -2006,6 +2049,7 @@
             <button type="button" class="btn-xs" id="btnBrowseWatchDir" data-i18n="btn_change_dir">변경</button>
             <button type="button" class="btn-xs ghost hidden" id="btnResetWatchDir" data-i18n="btn_default_dir">기본</button>
           </div>
+          <div class="folder-warn-row hidden" id="csvFolderWarn" data-i18n="warn_watch_dir">폴더를 찾을 수 없습니다. 경로를 다시 지정해 주세요.</div>
           <div class="setting-row inline">
             <span class="switch-label" data-i18n="lbl_startup">Windows 시작 시 자동 실행</span>
             <label class="switch">
@@ -2166,6 +2210,9 @@
       lbl_watch_downloads: "CSV 자동 반영",
       btn_change_dir: "변경",
       btn_default_dir: "기본",
+      warn_watch_dir: "폴더를 찾을 수 없습니다. 경로를 다시 지정해 주세요.",
+      warn_watch_dir_short: "CSV 감시 폴더를 찾을 수 없습니다.",
+      btn_open_settings_short: "설정",
       lbl_startup: "Windows 시작 시 자동 실행",
       sec_console_budget: "콘솔 · 통화 · 예산",
       lbl_console_authuser: "GCP 콘솔 구글 계정 (선택 · 이메일 또는 인덱스)",
@@ -2254,6 +2301,9 @@
       lbl_watch_downloads: "Auto-sync CSV",
       btn_change_dir: "Change",
       btn_default_dir: "Default",
+      warn_watch_dir: "Folder not found. Please select an existing folder.",
+      warn_watch_dir_short: "CSV watch folder not found.",
+      btn_open_settings_short: "Settings",
       lbl_startup: "Run at Windows Startup",
       sec_console_budget: "Console · Currency · Budget",
       lbl_console_authuser: "GCP Console Account (optional · email or index)",
@@ -2600,6 +2650,8 @@
     const totalCredits = Number(s.total_credits_count ?? (Array.isArray(s.credits_list) ? s.credits_list.length : 1));
     $("creditsCountText").textContent = t("list_count", { n: totalCredits });
     $("creditsAlertDot").style.display = s.credits_alert ? "inline-block" : "none";
+    const watchWarn = $("creditsWatchDirWarn");
+    if (watchWarn) watchWarn.classList.toggle("visible", Boolean(s.watch_dir_missing));
     const noticeBanner = $("creditsNoticeBanner");
     const unreg = Array.isArray(s.unregistered_bq_credits) ? s.unregistered_bq_credits : [];
     const remInfo = s.renewal_reminder || {};
@@ -2711,17 +2763,24 @@
 
   let currentWatchDir = "";
   let defaultWatchDir = "Downloads";
+  let watchDirMissing = false;
 
   function syncCsvFolderRow() {
     const row = $("csvFolderRow");
     const chk = $("inWatchDownloads");
     if (!row || !chk) return;
-    row.classList.toggle("hidden", !chk.checked);
+    const active = Boolean(chk.checked);
+    row.classList.toggle("hidden", !active);
     const fullPath = currentWatchDir || defaultWatchDir || "Downloads";
     const textEl = $("csvWatchDirText");
     const chipEl = $("csvFolderChip");
     if (textEl) textEl.textContent = fullPath;
-    if (chipEl) chipEl.title = fullPath;
+    if (chipEl) {
+      chipEl.title = fullPath;
+      chipEl.classList.toggle("missing", active && watchDirMissing);
+    }
+    const warnEl = $("csvFolderWarn");
+    if (warnEl) warnEl.classList.toggle("hidden", !(active && watchDirMissing));
     const resetBtn = $("btnResetWatchDir");
     if (resetBtn) resetBtn.classList.toggle("hidden", !currentWatchDir);
   }
@@ -2733,6 +2792,7 @@
     const cs = c.csv_sync || {};
     defaultWatchDir = (s && s.default_watch_dir) || defaultWatchDir || "Downloads";
     currentWatchDir = String(cs.watch_dir || "").trim();
+    watchDirMissing = Boolean(s && s.watch_dir_missing);
     applyLanguage((s && s.language) || c.language || "ko");
     $("inSaPath").value = c.service_account_path || "";
     $("inProjectId").value = c.project_id || "";
@@ -3005,6 +3065,7 @@
   });
   $("btnCreditsConsole").addEventListener("click", () => api() && api().open_console("credits"));
   $("creditsNoticeBanner").addEventListener("click", () => api() && api().open_console("credits"));
+  $("creditsWatchDirWarn").addEventListener("click", () => api() && api().open_settings());
   function showCreditsToast(msg) {
     if (!msg) return;
     if (syncToastTimer) clearTimeout(syncToastTimer);
@@ -3199,16 +3260,24 @@
     const chosen = await b.browse_csv_watch_dir();
     if (chosen) {
       currentWatchDir = String(chosen).trim();
+      if (b.set_csv_watch_dir) {
+        const res = await b.set_csv_watch_dir(currentWatchDir);
+        watchDirMissing = Boolean(res && res.exists === false);
+      }
       syncCsvFolderRow();
-      if (b.set_csv_watch_dir) await b.set_csv_watch_dir(currentWatchDir);
     }
   });
 
   $("btnResetWatchDir").addEventListener("click", async () => {
     currentWatchDir = "";
-    syncCsvFolderRow();
     const b = api();
-    if (b && b.set_csv_watch_dir) await b.set_csv_watch_dir("");
+    if (b && b.set_csv_watch_dir) {
+      const res = await b.set_csv_watch_dir("");
+      watchDirMissing = Boolean(res && res.exists === false);
+    } else {
+      watchDirMissing = false;
+    }
+    syncCsvFolderRow();
   });
 
   $("inCurrency").addEventListener("change", () => {
@@ -3385,7 +3454,9 @@
       return sHeader.offsetHeight + sBody.scrollHeight + sFooter.offsetHeight + 2;
     };
     const prevWatch = $("inWatchDownloads").checked;
+    const prevMissing = watchDirMissing;
     $("inWatchDownloads").checked = true;
+    watchDirMissing = false;
     syncCsvFolderRow();
     const gcpH = measureTab("tabGcp");
     const generalH = measureTab("tabGeneral");
@@ -3394,6 +3465,7 @@
     const generalEnH = measureTab("tabGeneral");
     applyLanguage("ko");
     $("inWatchDownloads").checked = prevWatch;
+    watchDirMissing = prevMissing;
     syncCsvFolderRow();
     // Restore gcp tab active
     $("tabGcp").classList.add("active");

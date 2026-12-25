@@ -3,9 +3,6 @@ name: Release EXE
 on:
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   build-exe:
     runs-on: windows-latest
@@ -23,14 +20,30 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
 
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
       - name: Build standalone EXE
         run: python -m PyInstaller --clean --noconfirm GCP-Credit-Monitor.spec
 
-      - name: Verify EXE smoke test
-        run: .\dist\GCP-Credit-Monitor.exe --smoke-test
+      - name: Audit EXE archive contents
+        shell: pwsh
+        run: |
+          python -c "
+          import re
+          from PyInstaller.archive.readers import CArchiveReader
+          arch = CArchiveReader(r'dist\GCP-Credit-Monitor.exe')
+          names = sorted(arch.toc.keys())
+          bad = [n for n in names if re.search(r'woff2|config\.json|gen-lang-client', n, re.I)]
+          ui = [n for n in names if 'index.html' in n or 'tokens.css' in n]
+          print('TOC_COUNT:', len(names), 'BAD_ENTRIES:', bad, 'UI:', ui)
+          if bad or len(ui) != 2:
+              raise SystemExit(1)
+          "
 
-      - name: Upload EXE to GitHub Release
-        if: github.event_name == 'release'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist\GCP-Credit-Monitor.exe --clobber
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GCP-Credit-Monitor-exe
+          path: dist/GCP-Credit-Monitor.exe
+          if-no-files-found: error

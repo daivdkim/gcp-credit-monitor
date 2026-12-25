@@ -178,16 +178,21 @@ class DownloadsCsvWatcher:
         initial_hash: str = "",
         poll_interval: float = 2.0,
         stable_wait: float = 0.5,
+        skip_existing: bool = True,
+        on_dir_status: Callable[[bool], None] | None = None,
     ) -> None:
         self._on_imported = on_imported
+        self._on_dir_status = on_dir_status
         self.watch_dir = Path(watch_dir) if watch_dir is not None else (Path.home() / "Downloads")
         self._auto_cleanup = bool(auto_cleanup)
+        self._skip_existing = bool(skip_existing)
         self._last_hash = str(initial_hash or "").strip()
         self._poll_interval = max(0.2, float(poll_interval))
         self._stable_wait = max(0.05, float(stable_wait))
 
         self._lock = threading.Lock()
         self._seen: set[tuple[str, int, int]] = set()
+        self._dir_missing: bool | None = None
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -226,7 +231,8 @@ class DownloadsCsvWatcher:
         if self.active:
             return False
         self._stop_event.clear()
-        self._snapshot_existing()
+        if self._skip_existing:
+            self._snapshot_existing()
         self._thread = threading.Thread(target=self._loop, name="CsvDownloadsWatcher", daemon=True)
         self._thread.start()
         return True
@@ -239,11 +245,22 @@ class DownloadsCsvWatcher:
             thread.join(timeout=1.5)
 
     def _loop(self) -> None:
+        if not self._skip_existing:
+            self._scan_once()
         while not self._stop_event.wait(timeout=self._poll_interval):
             self._scan_once()
 
     def _scan_once(self) -> None:
-        if not self.watch_dir.exists() or not self.watch_dir.is_dir():
+        exists = self.watch_dir.exists() and self.watch_dir.is_dir()
+        missing = not exists
+        if self._dir_missing is None or missing != self._dir_missing:
+            self._dir_missing = missing
+            if self._on_dir_status is not None:
+                try:
+                    self._on_dir_status(exists)
+                except Exception:
+                    pass
+        if not exists:
             return
         try:
             with os.scandir(self.watch_dir) as it:
