@@ -43,15 +43,25 @@ def set_startup_enabled(
                 else f"시작프로그램 해제 실패: {exc}"
             )
 
-    target = Path(target_vbs) if target_vbs else (APP_DIR / "start_widget.vbs")
+    if target_vbs is not None:
+        target = Path(target_vbs)
+    elif getattr(sys, "frozen", False):
+        target = Path(sys.executable).resolve()
+    else:
+        target = APP_DIR / "start_widget.vbs"
+
     if not target.exists():
         return False, (
-            f"Launch script not found: {target}"
+            f"Launch target not found: {target}"
             if is_en
-            else f"실행 스크립트를 찾을 수 없습니다: {target}"
+            else f"실행 파일을 찾을 수 없습니다: {target}"
         )
 
     escaped_target = str(target).replace('"', '""')
+    if target.suffix.lower() == ".exe":
+        run_line = '  shell.Run """" & target & """", 0, False\r\n'
+    else:
+        run_line = '  shell.Run "wscript.exe //nologo """ & target & """", 0, False\r\n'
     vbs_content = (
         'Option Explicit\r\n'
         'Dim shell, fso, target\r\n'
@@ -59,7 +69,7 @@ def set_startup_enabled(
         'Set fso = CreateObject("Scripting.FileSystemObject")\r\n'
         'If fso.FileExists(target) Then\r\n'
         '  Set shell = CreateObject("WScript.Shell")\r\n'
-        '  shell.Run "wscript.exe //nologo """ & target & """", 0, False\r\n'
+        f'{run_line}'
         'End If\r\n'
     )
     try:

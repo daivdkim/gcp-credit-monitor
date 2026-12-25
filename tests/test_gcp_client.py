@@ -859,6 +859,54 @@ class TestValidationAndParsing(unittest.TestCase):
         self.assertIn("오늘", row2_ko)
         self.assertIn("1시간", row2_ko)
 
+    def test_resolve_app_dirs_source_frozen_and_portable(self) -> None:
+        import tempfile
+
+        src_bundle, src_data = cfg_mod.resolve_app_dirs(frozen=False)
+        self.assertEqual(src_bundle, src_data)
+        self.assertEqual(src_bundle, Path(cfg_mod.__file__).resolve().parent)
+
+        with tempfile.TemporaryDirectory() as td:
+            exe_dir = Path(td) / "bin"
+            exe_dir.mkdir()
+            exe_path = exe_dir / "GCP-Credit-Monitor.exe"
+            meipass = Path(td) / "_meipass"
+            local_app = Path(td) / "local"
+
+            b1, d1 = cfg_mod.resolve_app_dirs(
+                frozen=True, executable=exe_path, meipass=meipass, localappdata=str(local_app)
+            )
+            self.assertEqual(b1, meipass)
+            self.assertEqual(d1, local_app / "GCPCreditMonitor")
+
+            # Portable mode: config.json beside the .exe overrides data_dir
+            (exe_dir / "config.json").write_text("{}", encoding="utf-8")
+            b2, d2 = cfg_mod.resolve_app_dirs(
+                frozen=True, executable=exe_path, meipass=meipass, localappdata=str(local_app)
+            )
+            self.assertEqual(b2, meipass)
+            self.assertEqual(d2, exe_dir.resolve())
+
+    def test_startup_vbs_for_exe_and_cleanup(self) -> None:
+        import tempfile
+        from unittest import mock
+        import startup
+
+        with tempfile.TemporaryDirectory() as td:
+            fake_exe = Path(td) / "GCP-Credit-Monitor.exe"
+            fake_exe.write_bytes(b"MZ")
+            fake_startup_vbs = Path(td) / "Startup" / "GCPCreditWidget.vbs"
+            with mock.patch.object(startup, "get_startup_path", return_value=fake_startup_vbs):
+                ok, _ = startup.set_startup_enabled(True, target_vbs=fake_exe, lang="en")
+                self.assertTrue(ok)
+                self.assertTrue(fake_startup_vbs.exists())
+                content = fake_startup_vbs.read_text(encoding="utf-16")
+                self.assertIn('shell.Run """" & target & """", 0, False', content)
+                self.assertNotIn("wscript.exe", content.lower())
+                ok_off, _ = startup.set_startup_enabled(False, lang="en")
+                self.assertTrue(ok_off)
+                self.assertFalse(fake_startup_vbs.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from config import APP_DIR, load_config, save_config, validate_and_clamp_config
+from config import APP_DIR, BUNDLE_DIR, DATA_DIR, load_config, save_config, validate_and_clamp_config
 from csv_watcher import (
     DownloadsCsvWatcher,
     decode_csv_bytes,
@@ -44,9 +44,9 @@ from taskbar_band import TASKBAR_AVAILABLE, TaskbarBandController
 from tray import TRAY_AVAILABLE, TrayController
 from version import __version__
 
-UI_INDEX_PATH = APP_DIR / "ui" / "index.html"
-WEBVIEW_STORAGE_PATH = APP_DIR / ".webview_cache"
-APP_ICO_PATH = APP_DIR / "gcp_icon.ico"
+UI_INDEX_PATH = BUNDLE_DIR / "ui" / "index.html"
+WEBVIEW_STORAGE_PATH = DATA_DIR / ".webview_cache"
+APP_ICO_PATH = BUNDLE_DIR / "gcp_icon.ico"
 CONSOLE_BILLING_URL = "https://console.cloud.google.com/billing"
 CONSOLE_CREDITS_FALLBACK_URL = "https://console.cloud.google.com/billing/credits"
 BILLING_ID_RE = re.compile(r"_v1_([0-9A-Fa-f]{6})_([0-9A-Fa-f]{6})_([0-9A-Fa-f]{6})$")
@@ -1289,7 +1289,7 @@ class GcpCreditWebViewApp:
 
     def toggle_startup(self, enabled: bool) -> dict[str, Any]:
         lang = str(self.app_config.get("language") or "ko")
-        ok, msg = set_startup_enabled(enabled, target_vbs=APP_DIR / "start_widget.vbs", lang=lang)
+        ok, msg = set_startup_enabled(enabled, lang=lang)
         return {"ok": ok, "message": msg, "enabled": is_startup_enabled()}
 
     def import_credits_csv(self) -> dict[str, Any]:
@@ -1645,7 +1645,7 @@ class GcpCreditWebViewApp:
             return
         time.sleep(0.3)
         try:
-            has_fonts = (APP_DIR / "ui" / "fonts" / "InterVariable.woff2").exists()
+            has_fonts = (BUNDLE_DIR / "ui" / "fonts" / "InterVariable.woff2").exists()
             req_js = json.dumps(has_fonts)
             res_main = self._window.evaluate_js(f"window.__smokeCheck && window.__smokeCheck({req_js});")
             res_settings = self._settings_window.evaluate_js(

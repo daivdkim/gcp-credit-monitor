@@ -18,11 +18,16 @@ A lightweight Windows desktop widget for tracking **Google Cloud (GCP) credit ba
 
 ## Installing / Getting Started
 
-### Prerequisites
-- Windows 10 or Windows 11 (Microsoft Edge WebView2 Runtime is pre-installed on modern Windows)
-- Python 3.11+ (with `pythonw.exe` or `pyw.exe`)
+### Option 1: Download Standalone `.exe` (Recommended · No Python Needed)
 
-### Quick Start
+1. **[Download latest GCP-Credit-Monitor.exe](https://github.com/daivdkim/gcp-credit-monitor/releases/latest/download/GCP-Credit-Monitor.exe)** (or visit the [Releases page](https://github.com/daivdkim/gcp-credit-monitor/releases/latest)).
+2. Double-click **`GCP-Credit-Monitor.exe`** to launch.
+   - If Windows SmartScreen appears, click **`More info` → `Run anyway`** (this unsigned open-source build is compiled directly from this repository).
+   - Without a key connected, it opens in **DEMO** mode so you can explore the UI right away.
+   - Settings (`config.json`) and WebView cache are stored in **`%LOCALAPPDATA%\GCPCreditMonitor`**.  
+     *(For portable mode, place a `config.json` file next to the `.exe` and data will stay in that folder.)*
+
+### Option 2: Run from Source (Developers · Python 3.11+)
 
 ```powershell
 git clone https://github.com/daivdkim/gcp-credit-monitor.git
@@ -49,31 +54,45 @@ python widget.py --version
 # gcp-credit-monitor 1.0.0
 ```
 
-On first launch without a service account key, the widget starts in **DEMO** mode so you can explore the interface immediately.
+## Initial Configuration (Free Tier · Direct Links)
 
-## Initial Configuration
+Follow these one-time steps using the direct Google Cloud Console links below:
 
-Follow these one-time steps to connect your GCP account within the **free tier ($0 extra cost)**:
+### Step 1: Enable BigQuery Billing Export
+1. Open the **[BigQuery Console](https://console.cloud.google.com/bigquery)** and create a dataset (e.g., `billing_export`, region `asia-northeast3`).
+2. Open **[Billing → Billing export](https://console.cloud.google.com/billing/export)**.
+3. Under **Standard usage cost**, click **Edit settings**, select your project and dataset, and save.
+4. Once BigQuery creates `gcp_billing_export_v1_XXXXXX_XXXXXX_XXXXXX`, the widget detects it automatically.
 
-### 1. Enable BigQuery Billing Export
-1. Open **Google Cloud Console → Billing → Billing export**.
-2. Under **Standard usage cost**, click **Edit settings**, select a project and dataset (e.g., `billing_export`, region `asia-northeast3`), and save.
-3. Once BigQuery creates `gcp_billing_export_v1_XXXXXX_XXXXXX_XXXXXX`, the widget detects it automatically.
-
-### 2. Create a Service Account & Assign 3 IAM Roles
-1. Go to **IAM & Admin → Service Accounts** and create a service account.
-2. Grant these **3 read-only/job roles** on the project:
+### Step 2: Create a Service Account, Grant 3 Roles & Enable 2 APIs
+1. Open **[IAM & Admin → Service Accounts](https://console.cloud.google.com/iam-admin/serviceaccounts)** and create a service account.
+   - Open it → **Keys** tab → **Add key → Create new key → JSON** and save the file to a safe local folder *(never commit or share it)*.
+2. Open **[IAM & Admin → IAM](https://console.cloud.google.com/iam-admin/iam)**, click **Grant access**, and assign these **3 roles** to the service account:
    - **BigQuery Data Viewer** (`roles/bigquery.dataViewer`)
    - **BigQuery Job User** (`roles/bigquery.jobUser`)
    - **Monitoring Viewer** (`roles/monitoring.viewer`)
-3. Enable both **`BigQuery API`** and **`Cloud Monitoring API`**.
-4. Create and download a **JSON key** to a safe local path (never commit it).
+3. Open both API pages below and click **Enable**:
+   - **[Enable BigQuery API](https://console.cloud.google.com/apis/library/bigquery.googleapis.com)**
+   - **[Enable Cloud Monitoring API](https://console.cloud.google.com/apis/library/monitoring.googleapis.com)**
 
-### 3. Connect Inside the Widget
+### Step 3: Connect Inside the Widget
 1. Click the **Settings** button in the top-right toolbar.
-2. In **GCP Connection**, browse for your JSON key, enter your **Dataset**, and click **Test Connection**.
+2. In **GCP Connection**, browse for your JSON key, enter your **Dataset** (e.g., `billing_export`), and click **Test Connection**.
 3. Click **Save & Refresh**.
-4. Open **List N › → Get CSV in GCP Console**, download the credits CSV, and the widget automatically imports it from `~/Downloads` (and moves the processed CSV to the Recycle Bin).
+
+## One-Click Credit Sync (How It Works)
+
+> **Why download a CSV?**  
+> Google Cloud does not provide an API that returns remaining credit balances or expiration dates. You only need to grab the credit list **once at the start** (and once when a new monthly credit arrives). After that, daily deductions are tracked automatically via BigQuery.
+
+**Just 2 clicks — no manual file picking:**
+1. In the widget, click **`List N ›` → `Get CSV in GCP Console`** (or open **[Billing → Credits](https://console.cloud.google.com/billing/credits)** directly).
+2. Click **Download CSV** on that page — **that's it.**
+3. The widget watches your `Downloads` folder, automatically imports the updated balances & expiry dates within ~2 seconds, and sends the used CSV file to the Recycle Bin.
+
+**Other easy ways:**
+- **Drag and drop** any GCP credits CSV onto the Credits window, or
+- Copy the credit table in GCP Console and press **`Ctrl+V`** inside the widget.
 
 ## Developing
 
@@ -91,23 +110,31 @@ python -m unittest discover -s tests -v
 python widget.py --smoke-test
 ```
 
+Build the standalone Windows executable locally:
+
+```powershell
+.\build_exe.ps1
+# Output: dist\GCP-Credit-Monitor.exe
+```
+
 ### Architecture Overview
 | File | Responsibility |
 | :--- | :--- |
 | `widget.py` | `pywebview` (Edge WebView2) host, `WidgetApi` JS bridge, DirectComposition glass corners, scheduler |
 | `ui/index.html` / `ui/tokens.css` | Minimal light UI, live `ko`/`en` i18n, credits list, pre-warmed Settings popup |
 | `gcp_client.py` | Pure-Python RS256 OAuth2 JWT auth, BigQuery & Cloud Monitoring REST client, CSV parser |
-| `csv_watcher.py` | `~/Downloads` 2s poller, KR/EN header validation, SHA-256 deduplication, Recycle Bin cleanup |
+| `csv_watcher.py` | `Downloads` 2s poller, KR/EN header validation, SHA-256 deduplication, Recycle Bin cleanup |
 | `taskbar_band.py` | Native Win32 taskbar strip (hybrid offscreen ClearType + `UpdateLayeredWindow`) |
 | `tray.py` / `icons.py` | Original Indigo Cloud Badge icon renderer (pure Pillow) and dynamic bilingual `pystray` tray menu |
-| `config.py` / `startup.py` | Config validation/clamping, atomic writes, Windows startup registration, single-instance mutex |
+| `config.py` / `startup.py` | Config validation/path resolution (source & `.exe`), atomic writes, Windows startup registration, single-instance mutex |
+| `GCP-Credit-Monitor.spec` / `build_exe.ps1` | PyInstaller single-file `.exe` spec and build script |
 | `version.py` | Single source of truth for `__version__` |
 
 ## Features
 
 - **Credit Balance Tracking (BigQuery)** — Auto-detects `gcp_billing_export_v1_*` tables and computes per-credit-ID `PROMOTION` deductions (preventing double-deduction from `DISCOUNT` promos).
 - **Live Vertex AI Token & Cost Monitor (Cloud Monitoring)** — Tracks today & last-1h `IN` / `OUT` / `CACHE` tokens and per-model estimated costs every 60s.
-- **Credits List & Semi-Automated CSV Sync** — Active & past credits list, safe archive/restore, drag-and-drop & `Ctrl+V` table paste, `~/Downloads` auto-watcher, monthly renewal reminders, and unregistered credit detection.
+- **Credits List & Downloads Auto-Sync** — Just download the CSV from GCP Console and the widget imports it automatically (and moves it to the Recycle Bin), plus drag-and-drop, `Ctrl+V` table paste, safe archive/restore, and monthly renewal reminders.
 - **Native Taskbar Strip & System Tray** — Crisp ClearType Windows taskbar strip with hover highlight, tooltip, and right-click menu.
 - **Clean Desktop UX** — `8px` DirectComposition rounded corners with soft drop shadow on Windows 10/11, compact bar mode, position lock with clickable padlock badge, always-on-top pin, opacity slider, and instant-closing Settings popup (`~50ms`).
 - **Bilingual UI (`ko` / `en`)** — Instant live switching across all views, taskbar strip, tray menu, and backend messages.
@@ -115,7 +142,7 @@ python widget.py --smoke-test
 
 ## Configuration
 
-Settings are persisted locally in `config.json` (gitignored; copy from [`config.example.json`](config.example.json)).
+Settings are persisted locally in `config.json` (project folder when running from source, `%LOCALAPPDATA%\GCPCreditMonitor` for the `.exe`; copy from [`config.example.json`](config.example.json)).
 
 | Key | Type | Default | Notes |
 | :--- | :--- | :--- | :--- |
@@ -136,7 +163,7 @@ Settings are persisted locally in `config.json` (gitignored; copy from [`config.
 | `csv_sync.watch_downloads` | `bool` | `true` | Auto-imports GCP Credits CSV from `~/Downloads` |
 | `csv_sync.auto_cleanup` | `bool` | `true` | Sends imported CSV files to the Recycle Bin |
 
-> Optional local fonts (`ui/fonts/InterVariable.woff2`, `ui/fonts/BerkeleyMonoVariable.woff2`) are gitignored; if absent, the widget cleanly falls back to system fonts (`Noto Sans KR`, `Segoe UI`, `Cascadia Mono`).
+> Optional local fonts (`ui/fonts/InterVariable.woff2`, `ui/fonts/BerkeleyMonoVariable.woff2`) are excluded from the repository and `.exe`; if absent, the widget cleanly falls back to system fonts (`Noto Sans KR`, `Segoe UI`, `Cascadia Mono`).
 
 ## Versioning & Releases
 

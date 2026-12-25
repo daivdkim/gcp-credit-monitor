@@ -5,12 +5,35 @@ from __future__ import annotations
 import copy
 import json
 import os
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
-APP_DIR = Path(__file__).resolve().parent
-CONFIG_PATH = APP_DIR / "config.json"
+
+def resolve_app_dirs(
+    frozen: bool | None = None,
+    executable: str | Path | None = None,
+    meipass: str | Path | None = None,
+    localappdata: str | None = None,
+) -> tuple[Path, Path]:
+    """Return (bundle_dir, data_dir) supporting both source and PyInstaller frozen runs."""
+    is_frozen = bool(getattr(sys, "frozen", False)) if frozen is None else bool(frozen)
+    if not is_frozen:
+        root = Path(__file__).resolve().parent
+        return root, root
+
+    exe_dir = Path(executable or sys.executable).resolve().parent
+    bundle_dir = Path(meipass) if meipass is not None else Path(getattr(sys, "_MEIPASS", exe_dir))
+    if (exe_dir / "config.json").exists():
+        return bundle_dir, exe_dir
+    base_local = Path(localappdata or os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+    return bundle_dir, base_local / "GCPCreditMonitor"
+
+
+BUNDLE_DIR, DATA_DIR = resolve_app_dirs()
+APP_DIR = DATA_DIR
+CONFIG_PATH = DATA_DIR / "config.json"
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "service_account_path": "",

@@ -18,11 +18,16 @@ BigQuery 결제 내보내기로 **Google Cloud(GCP) 크레딧 잔액**을, Cloud
 
 ## 설치 및 시작하기
 
-### 사전 요구사항
-- Windows 10 또는 Windows 11 (Edge WebView2 런타임 기본 포함)
-- Python 3.11 이상 (`pythonw.exe` 또는 `pyw.exe`)
+### 방법 1: 실행 파일(`.exe`) 바로 받기 (일반 사용자 추천 · Python 설치 불필요)
 
-### 빠른 시작
+1. **[최신 GCP-Credit-Monitor.exe 바로 다운로드](https://github.com/daivdkim/gcp-credit-monitor/releases/latest/download/GCP-Credit-Monitor.exe)** (또는 [Releases 페이지](https://github.com/daivdkim/gcp-credit-monitor/releases/latest)에서 받기)
+2. 받은 **`GCP-Credit-Monitor.exe`** 를 더블클릭하면 바로 실행됩니다.
+   - Windows SmartScreen 경고가 뜨면 **`추가 정보` → `실행`** 을 눌러 주세요. (오픈소스 무료 배포 파일이라 코드 서명이 없습니다.)
+   - 첫 실행 시 **DEMO** 모드로 열리므로, 계정 연결 전에 화면과 기능을 먼저 둘러볼 수 있습니다.
+   - 설정 파일(`config.json`)과 캐시는 **`%LOCALAPPDATA%\GCPCreditMonitor`** 에 자동 저장됩니다.  
+     *(포터블로 쓰고 싶다면 `.exe` 옆에 빈 `config.json` 파일을 두면 그 폴더에 저장됩니다.)*
+
+### 방법 2: Python 소스로 실행 (개발자용 · Python 3.11+)
 
 ```powershell
 git clone https://github.com/daivdkim/gcp-credit-monitor.git
@@ -49,29 +54,45 @@ python widget.py --version
 # gcp-credit-monitor 1.0.0
 ```
 
-서비스 계정 키를 연결하기 전에는 **DEMO** 모드로 실행되어 화면과 기능을 바로 미리 볼 수 있습니다.
+## 초기 설정 (추가 요금 ₩0 · 링크 바로가기)
 
-## 초기 설정 (추가 요금 ₩0)
+무료 한도 내에서 계정을 연결하는 1회 설정입니다. 아래 링크를 순서대로 열어 진행하면 됩니다.
 
-### 1. BigQuery 결제 내보내기 활성화
-1. **Google Cloud 콘솔 → 결제 → 결제 내보내기**로 이동합니다.
-2. **표준 사용량 비용**에서 **설정 수정**을 눌러 프로젝트와 데이터세트(예: `billing_export`, 리전 `asia-northeast3`)를 지정해 저장합니다.
-3. `gcp_billing_export_v1_XXXXXX_XXXXXX_XXXXXX` 테이블이 생성되면 위젯이 자동으로 감지합니다.
+### 1단계: BigQuery 결제 내보내기 켜기
+1. **[BigQuery 콘솔](https://console.cloud.google.com/bigquery)** 을 열어 데이터세트(예: `billing_export`, 리전 `asia-northeast3`)를 만듭니다.
+2. **[결제 → 결제 내보내기](https://console.cloud.google.com/billing/export)** 로 이동합니다.
+3. **표준 사용량 비용** 항목에서 **설정 수정**을 눌러 방금 만든 프로젝트와 데이터세트를 선택하고 저장합니다.
+4. 잠시 후 `gcp_billing_export_v1_XXXXXX_XXXXXX_XXXXXX` 테이블이 생성되면 위젯이 자동으로 찾습니다.
 
-### 2. 서비스 계정 생성 및 IAM 역할 3개 부여
-1. **IAM 및 관리자 → 서비스 계정**에서 새 서비스 계정을 생성합니다.
-2. 프로젝트 IAM에 아래 **3개 역할**을 부여합니다.
+### 2단계: 서비스 계정 만들기 · 권한 3개 · API 2개 켜기
+1. **[IAM 및 관리자 → 서비스 계정](https://console.cloud.google.com/iam-admin/serviceaccounts)** 에서 새 서비스 계정을 만듭니다.
+   - 만든 계정을 클릭 → **키** 탭 → **키 추가 → 새 키 만들기 → JSON** 으로 키 파일을 내려받아 안전한 폴더에 저장하세요. *(GitHub 등에 절대 올리지 마세요.)*
+2. **[IAM 및 관리자 → IAM](https://console.cloud.google.com/iam-admin/iam)** 에서 **액세스 권한 부여**를 눌러 방금 만든 서비스 계정 이메일에 아래 **3개 역할**을 부여합니다.
    - **BigQuery 데이터 뷰어** (`roles/bigquery.dataViewer`)
    - **BigQuery 작업 사용자** (`roles/bigquery.jobUser`)
    - **모니터링 뷰어** (`roles/monitoring.viewer`)
-3. **`BigQuery API`** 와 **`Cloud Monitoring API`** 를 활성화합니다.
-4. 서비스 계정 **키 → JSON**을 다운로드해 안전한 로컬 경로에 저장합니다. (Git에 절대 올리지 마세요.)
+3. 아래 API 두 개를 각각 열어 **`사용`** 버튼을 누릅니다.
+   - **[BigQuery API 사용 설정](https://console.cloud.google.com/apis/library/bigquery.googleapis.com)**
+   - **[Cloud Monitoring API 사용 설정](https://console.cloud.google.com/apis/library/monitoring.googleapis.com)**
 
-### 3. 위젯 연결 및 크레딧 CSV 동기화
-1. 우상단 **설정** 버튼을 엽니다.
-2. **GCP 연결** 탭에서 JSON 키 경로와 **데이터세트**를 입력한 뒤 **연결 테스트**를 실행합니다.
-3. **저장 & 새로고침**을 누릅니다.
-4. **`목록 N ›` → `GCP 콘솔에서 CSV 받기`** 로 이동해 CSV를 다운로드하면 `다운로드` 폴더에서 자동 감지해 반영하고, 받은 파일은 휴지통으로 자동 정리합니다.
+### 3단계: 위젯에 연결하기
+1. 위젯 우상단 **설정** 버튼을 엽니다.
+2. **GCP 연결** 탭에서 **찾아보기**로 JSON 키 파일을 선택하고, **데이터세트**(예: `billing_export`)를 입력한 뒤 **연결 테스트**를 누릅니다.
+3. 정상 확인 후 **저장 & 새로고침**을 누릅니다.
+
+## 크레딧 목록 자동 가져오기 (클릭 2번으로 끝)
+
+> **왜 CSV를 받아야 하나요?**  
+> Google Cloud에는 **"크레딧이 얼마 남았고 언제 만료되는지"** 알려주는 API가 없습니다. 그래서 **처음 1번**(그리고 매달 새 크레딧이 들어올 때)만 크레딧 목록을 내려받으면, **매일 쓰는 금액은 BigQuery에서 자동으로 차감 계산**됩니다.
+
+**사용 방법 (파일을 직접 고를 필요 없음):**
+1. 위젯에서 **`목록 N ›` → `GCP 콘솔에서 CSV 받기`** 를 클릭합니다. *(또는 **[결제 → 크레딧](https://console.cloud.google.com/billing/credits)** 직접 이동)*
+2. 열린 페이지에서 **`CSV 다운로드`** 버튼만 누르면 **끝입니다.**
+3. 위젯이 `다운로드` 폴더를 지켜보고 있다가 **약 2초 안에 새 잔액과 만료일을 자동 반영**하고, 다 쓴 CSV 파일은 **휴지통으로 깔끔하게 정리**해 줍니다.
+
+**다른 방법도 가능합니다:**
+- 크레딧 목록 창으로 CSV 파일을 **드래그 앤 드롭**하거나,
+- GCP 콘솔의 크레딧 표를 마우스로 드래그해 복사한 뒤 위젯에서 **`Ctrl+V`** 해도 바로 반영됩니다.
 
 ## 개발 및 테스트
 
@@ -89,6 +110,13 @@ python -m unittest discover -s tests -v
 python widget.py --smoke-test
 ```
 
+단독 실행 파일(`.exe`) 직접 빌드:
+
+```powershell
+.\build_exe.ps1
+# 출력: dist\GCP-Credit-Monitor.exe
+```
+
 ### 파일 구성
 | 파일 | 역할 |
 | :--- | :--- |
@@ -98,14 +126,15 @@ python widget.py --smoke-test
 | `csv_watcher.py` | `Downloads` 폴더 2초 감시, 한/영 헤더 검증, SHA-256 중복 방지, 휴지통 자동 정리 |
 | `taskbar_band.py` | 네이티브 Win32 작업 표시줄 스트립 (오프스크린 ClearType + `UpdateLayeredWindow`) |
 | `tray.py` / `icons.py` | 오리지널 인디고 클라우드 배지 아이콘 렌더링(순수 Pillow) 및 다국어 `pystray` 트레이 메뉴 |
-| `config.py` / `startup.py` | 설정 검증·범위 제한, 원자적 저장, Windows 시작프로그램 등록, 중복 실행 방지 뮤텍스 |
+| `config.py` / `startup.py` | 설정 검증·경로 해석(소스/`.exe` 겸용), 원자적 저장, Windows 시작프로그램 등록, 중복 실행 방지 뮤텍스 |
+| `GCP-Credit-Monitor.spec` / `build_exe.ps1` | PyInstaller 단일 `.exe` 패키징 설정 및 빌드 스크립트 |
 | `version.py` | `__version__` 단일 버전 소스 |
 
 ## 주요 기능
 
 - **크레딧 잔액 추적 (BigQuery)** — `gcp_billing_export_v1_*` 테이블 자동 감지, 크레딧 ID별 `PROMOTION` 차감 계산(`DISCOUNT` 프로모션 중복 차감 방지).
 - **Vertex AI 실시간 토큰 & 추정 비용 (Cloud Monitoring)** — 오늘 및 최근 1시간 `IN` / `OUT` / `CACHE` 토큰과 모델별 추정 비용(₩)을 60초 주기로 표시.
-- **크레딧 목록 & CSV 반자동 동기화** — 사용 가능/지난 크레딧 관리, 안전한 아카이브·복원, 드래그 앤 드롭 및 `Ctrl+V` 붙여넣기, `Downloads` 자동 감지, 매월 갱신 알림 및 미등록 크레딧 감지.
+- **크레딧 목록 & 다운로드 폴더 자동 반영** — GCP 콘솔에서 CSV만 받으면 자동 인식·휴지통 정리, 드래그 앤 드롭·`Ctrl+V` 지원, 지난 크레딧 아카이브·복원, 매월 갱신 알림.
 - **네이티브 작업 표시줄 스트립 & 시스템 트레이** — Windows 10/11 작업 표시줄에 자연스럽게 녹아드는 ClearType 스트립, 호버 효과, 툴팁, 우클릭 메뉴.
 - **깔끔한 데스크톱 UX** — Windows 10에서도 깔끔한 `8px` 안티앨리어싱 둥근 모서리와 소프트 그림자, 컴팩트 바, 위치 고정(자물쇠 배지 클릭 해제), 항상 위 고정, 투명도 슬라이더, 즉시 닫히는 설정 팝업(`~50ms`).
 - **한국어 / English 실시간 전환** — UI 전체, 작업 표시줄, 트레이 메뉴, 백엔드 알림 메시지까지 즉시 반영.
@@ -113,7 +142,7 @@ python widget.py --smoke-test
 
 ## 설정 옵션
 
-설정은 로컬 `config.json`에 저장됩니다(gitignored, [`config.example.json`](config.example.json) 참고).
+설정은 로컬 `config.json`에 저장됩니다(소스 실행 시 프로젝트 폴더, `.exe` 실행 시 `%LOCALAPPDATA%\GCPCreditMonitor`; [`config.example.json`](config.example.json) 참고).
 
 | 키 | 타입 | 기본값 | 설명 |
 | :--- | :--- | :--- | :--- |
@@ -134,7 +163,7 @@ python widget.py --smoke-test
 | `csv_sync.watch_downloads` | `bool` | `true` | `Downloads` 폴더 CSV 자동 반영 여부 |
 | `csv_sync.auto_cleanup` | `bool` | `true` | 반영된 CSV 휴지통 자동 이동 여부 |
 
-> 로컬 폰트(`ui/fonts/InterVariable.woff2`, `ui/fonts/BerkeleyMonoVariable.woff2`)는 라이선스상 저장소에 포함되지 않으며, 없으면 시스템 폰트(`Noto Sans KR`, `Segoe UI`, `Cascadia Mono`)로 자동 폴백됩니다.
+> 로컬 폰트(`ui/fonts/InterVariable.woff2`, `ui/fonts/BerkeleyMonoVariable.woff2`)는 라이선스상 저장소와 `.exe`에 포함되지 않으며, 없으면 시스템 폰트(`Noto Sans KR`, `Segoe UI`, `Cascadia Mono`)로 자동 폴백됩니다.
 
 ## 버전 관리 및 릴리스
 
