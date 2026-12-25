@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-26
+
+### Changed
+- **Release Workflow Cleanup**: removed the dead `if: github.event_name == 'release'` upload step from `.github/workflows/release.yml` so manual dispatch runs unit tests, PyInstaller build, archive TOC audit, and uploads the EXE as a workflow artifact cleanly.
+
+### Fixed
+- **Latest-Only Initial CSV Folder Scan**: when selecting a new custom watch folder containing multiple GCP Credits CSV files, only the most recently modified valid CSV is imported (and recycled on success); older CSVs are left untouched so they never overwrite newer balances.
+- **Missing Watch Folder Alert**: added live missing-folder detection (`watch_dir_missing`) showing a red warning banner inside both Settings → General and the Credits List view (clickable to open Settings).
+- **Dead Code Removal**: removed unused `detect_system_language()` helper and its unused `ctypes`/`locale` imports from `config.py`.
+
 ## [1.1.0] - 2026-12-26
 
 ### Added

@@ -2,7 +2,7 @@
 
 **English** | [한국어](README.ko.md)
 
-[![Version](https://img.shields.io/badge/version-1.1.0-5E6AD2.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.1-5E6AD2.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-4CB782.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D6.svg)](https://www.microsoft.com/windows)
@@ -51,7 +51,7 @@ Check installed version:
 
 ```powershell
 python widget.py --version
-# gcp-credit-monitor 1.1.0
+# gcp-credit-monitor 1.1.1
 ```
 
 ## Initial Configuration (Free Tier · Direct Links)

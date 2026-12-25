@@ -970,6 +970,66 @@ class TestValidationAndParsing(unittest.TestCase):
             sw._scan_once()
             self.assertEqual(statuses, [False, True])
 
+    def test_csv_watcher_initial_scan_imports_only_newest_credit_csv(self) -> None:
+        import os
+        from unittest import mock
+
+        old_csv = (
+            "Credit name,Status,Remaining value,Original value,Credit ID,Start date,End date\n"
+            '"Old Credit","Available","$100.00","$100.00","trial-old","Nov 1, 2026","Feb 1, 2027"\n'
+        )
+        new_csv = (
+            "Credit name,Status,Remaining value,Original value,Credit ID,Start date,End date\n"
+            '"New Credit","Available","$300.00","$300.00","trial-new","Dec 1, 2026","Mar 1, 2027"\n'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            p_old = d / "a_old.csv"
+            p_new = d / "b_new.csv"
+            p_other = d / "z_unrelated.csv"
+            p_old.write_text(old_csv, encoding="utf-8-sig")
+            p_new.write_text(new_csv, encoding="utf-8-sig")
+            p_other.write_text("col1,col2,col3\n1,2,3\n", encoding="utf-8")
+
+            os.utime(p_old, (1_700_000_100, 1_700_000_100))
+            os.utime(p_new, (1_700_000_200, 1_700_000_200))
+            os.utime(p_other, (1_700_000_300, 1_700_000_300))
+
+            imported: list[tuple[str, float]] = []
+            watcher = csv_watcher.DownloadsCsvWatcher(
+                on_imported=lambda rows, path, _d: (imported.append((path.name, rows[0]["remaining_amount"])) or True),
+                watch_dir=d,
+                auto_cleanup=True,
+                skip_existing=False,
+                stable_wait=0.05,
+            )
+            with mock.patch.object(csv_watcher, "move_to_recycle_bin", return_value=True) as rec:
+                watcher._scan_once(latest_only=True)
+                # Subsequent normal poll must NOT pick up the older CSV
+                watcher._scan_once()
+                self.assertEqual(imported, [("b_new.csv", 300.0)])
+                self.assertEqual(rec.call_count, 1)
+                self.assertEqual(rec.call_args[0][0], p_new)
+                self.assertTrue(p_old.exists())
+                self.assertTrue(p_other.exists())
+
+            # When newest CSV matches last_hash, neither newest nor older CSV is imported or recycled
+            new_hash = csv_watcher.file_sha256(p_new)
+            imported2: list[str] = []
+            watcher2 = csv_watcher.DownloadsCsvWatcher(
+                on_imported=lambda _rows, path, _d: (imported2.append(path.name) or True),
+                watch_dir=d,
+                auto_cleanup=True,
+                initial_hash=new_hash,
+                skip_existing=False,
+                stable_wait=0.05,
+            )
+            with mock.patch.object(csv_watcher, "move_to_recycle_bin", return_value=True) as rec2:
+                watcher2._scan_once(latest_only=True)
+                watcher2._scan_once()
+                self.assertEqual(imported2, [])
+                self.assertEqual(rec2.call_count, 0)
+
     def test_resolve_app_dirs_source_frozen_and_portable(self) -> None:
         import tempfile
 

@@ -246,11 +246,11 @@ class DownloadsCsvWatcher:
 
     def _loop(self) -> None:
         if not self._skip_existing:
-            self._scan_once()
+            self._scan_once(latest_only=True)
         while not self._stop_event.wait(timeout=self._poll_interval):
             self._scan_once()
 
-    def _scan_once(self) -> None:
+    def _scan_once(self, latest_only: bool = False) -> None:
         exists = self.watch_dir.exists() and self.watch_dir.is_dir()
         missing = not exists
         if self._dir_missing is None or missing != self._dir_missing:
@@ -268,6 +268,7 @@ class DownloadsCsvWatcher:
         except OSError:
             return
 
+        candidates: list[tuple[int, str, os.stat_result]] = []
         for entry in entries:
             if self._stop_event.is_set():
                 return
@@ -286,10 +287,18 @@ class DownloadsCsvWatcher:
             sig = (entry.path, st1.st_mtime_ns, st1.st_size)
             if sig in self._seen:
                 continue
+            candidates.append((st1.st_mtime_ns, entry.path, st1))
+
+        # Initial scan of a newly chosen folder picks newest first; periodic polls process oldest first.
+        candidates.sort(key=lambda c: (c[0], c[1]), reverse=latest_only)
+
+        for idx, (_mtime, entry_path, st1) in enumerate(candidates):
+            if self._stop_event.is_set():
+                return
 
             if self._stop_event.wait(timeout=self._stable_wait):
                 return
-            path = Path(entry.path)
+            path = Path(entry_path)
             try:
                 st2 = path.stat()
             except OSError:
@@ -297,7 +306,7 @@ class DownloadsCsvWatcher:
             if st2.st_size != st1.st_size or st2.st_mtime_ns != st1.st_mtime_ns:
                 continue
 
-            sig2 = (entry.path, st2.st_mtime_ns, st2.st_size)
+            sig2 = (entry_path, st2.st_mtime_ns, st2.st_size)
             try:
                 with path.open("rb") as f:
                     head = f.read(1024)
@@ -315,6 +324,10 @@ class DownloadsCsvWatcher:
                     cleanup = self._auto_cleanup
                 if digest and digest == last_hash:
                     self._seen.add(sig2)
+                    if latest_only:
+                        for _, rem_path, rem_st in candidates[idx + 1 :]:
+                            self._seen.add((rem_path, rem_st.st_mtime_ns, rem_st.st_size))
+                        return
                     continue
                 raw_bytes = path.read_bytes()
                 parsed = parse_gcp_credits_csv(decode_csv_bytes(raw_bytes))
@@ -340,3 +353,8 @@ class DownloadsCsvWatcher:
                     self._last_hash = digest
                 if cleanup:
                     move_to_recycle_bin(path)
+
+            if latest_only:
+                for _, rem_path, rem_st in candidates[idx + 1 :]:
+                    self._seen.add((rem_path, rem_st.st_mtime_ns, rem_st.st_size))
+                return
