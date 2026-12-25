@@ -1,0 +1,86 @@
+{
+  "service_account_path": "",
+  "project_id": "",
+  "bq_dataset": "billing_export",
+  "bq_table": "your-project-id.billing_export.gcp_billing_export_v1_XXXXXX_XXXXXX_XXXXXX",
+  "bq_location": "",
+  "console_authuser": "",
+  "language": "ko",
+  "bq_refresh_minutes": 15,
+  "monitoring_enabled": true,
+  "monitoring_refresh_seconds": 60,
+  "currency_symbol": "₩",
+  "usd_to_krw": 1450.0,
+  "credit": {
+    "name": "Google Developer Program Monthly",
+    "original_amount": 13436.0,
+    "baseline_remaining": 10947.09,
+    "baseline_since": "2026-12-23T00:00:00+09:00",
+    "expires_at": "2027-12-18",
+    "monthly_budget_limit": 1000.0
+  },
+  "credits": [
+    {
+      "id": "demo-monthly-2026-12",
+      "name": "Google Developer Program Monthly",
+      "status": "active",
+      "remaining_amount": 10947.09,
+      "original_amount": 13436.0,
+      "start_date": "2026-12-18",
+      "expires_at": "2027-12-18",
+      "note": "월간 프로 혜택"
+    }
+  ],
+  "vertex_pricing_usd_per_1m": {
+    "gemini-4-neon": {
+      "input": 2.0,
+      "output": 12.0,
+      "cache_read": 0.2
+    },
+    "gemini-4-carbon": {
+      "input": 3.5,
+      "output": 18.0,
+      "cache_read": 0.35
+    },
+    "gemini-4-hydrogen": {
+      "input": 0.3,
+      "output": 1.5,
+      "cache_read": 0.03
+    },
+    "gemini-3.8-flash": {
+      "input": 0.75,
+      "output": 3.75,
+      "cache_read": 0.075
+    },
+    "gemini-2.5-pro": {
+      "input": 1.25,
+      "output": 10.0,
+      "cache_read": 0.125
+    },
+    "gemini-2.5-flash": {
+      "input": 0.3,
+      "output": 2.5,
+      "cache_read": 0.03
+    },
+    "default": {
+      "input": 1.5,
+      "output": 10.0,
+      "cache_read": 0.15
+    }
+  },
+  "window": {
+    "x": null,
+    "y": null,
+    "always_on_top": true,
+    "opacity": 1.0,
+    "compact_mode": false,
+    "locked": false,
+    "taskbar_mode": true
+  },
+  "csv_sync": {
+    "watch_downloads": true,
+    "auto_cleanup": true,
+    "last_csv_hash": "",
+    "last_synced_at": ""
+  }
+}

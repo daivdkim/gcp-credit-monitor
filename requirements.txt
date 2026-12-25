@@ -1,0 +1,6 @@
+pywebview>=6.0
+httpx>=0.26
+PyJWT>=2.8
+cryptography>=42.0
+pystray>=0.19
+pillow>=10.0

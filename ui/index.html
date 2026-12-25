@@ -1,0 +1,3260 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>GCP 크레딧 모니터</title>
+<link rel="stylesheet" href="./tokens.css" />
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: transparent !important;
+    color: var(--text-body);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    line-height: 1.4;
+    font-optical-sizing: auto;
+    font-feature-settings: "cv01" 1, "ss03" 1, "cv05" 1, "calt" 1;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    user-select: none;
+    overflow: hidden;
+  }
+
+  body {
+    padding: 12px;
+  }
+
+  input, textarea, select {
+    user-select: text;
+  }
+
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 100%;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-outer);
+    border-radius: 8px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15), 0 1px 4px rgba(0, 0, 0, 0.08);
+    overflow: hidden;
+  }
+
+  .app-shell.is-settings,
+  .app-shell.is-credits {
+    height: 100%;
+  }
+  .app-shell.is-settings-window .back-btn {
+    pointer-events: none;
+    margin-left: 0;
+    padding-left: 0;
+    cursor: default;
+  }
+  .app-shell.is-settings-window .back-btn svg {
+    display: none;
+  }
+
+  /* Views */
+  .view {
+    display: none;
+    flex-direction: column;
+    width: 100%;
+    opacity: 1;
+    transition: opacity 110ms var(--ease);
+  }
+  .view.active {
+    display: flex;
+  }
+  .app-shell.is-switching .view {
+    opacity: 0;
+    transition: none;
+  }
+  #settingsView.active,
+  #creditsView.active {
+    flex: 1;
+    height: 100%;
+    min-height: 0;
+  }
+
+  /* Top Toolbar */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 36px;
+    padding: 0 7px 0 11px;
+    background: var(--bg-base);
+    border-bottom: 1px solid var(--divider);
+    flex-shrink: 0;
+  }
+
+  .drag-zone {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    cursor: default;
+  }
+
+  .brand-svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    display: block;
+  }
+
+  .header-title {
+    font-size: 13px;
+    font-weight: 560;
+    color: var(--text-title);
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+  }
+
+  .lock-badge {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin-left: -2px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-faint);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 120ms var(--ease), color 120ms var(--ease);
+  }
+  .lock-badge.visible {
+    display: inline-flex;
+  }
+  .lock-badge:hover {
+    background: var(--bg-sub);
+    color: var(--text-title);
+  }
+  .lock-badge svg {
+    width: 11px;
+    height: 11px;
+    display: block;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 21px;
+    padding: 0 7px;
+    margin-left: 2px;
+    border-radius: 999px;
+    border: 1px solid var(--border-soft);
+    background: var(--bg-surface);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 560;
+    letter-spacing: 0.03em;
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+    color: var(--text-muted);
+    flex-shrink: 0;
+    transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+  }
+  .status-pill .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-faint);
+    flex-shrink: 0;
+  }
+  .status-pill.live {
+    background: var(--green-bg);
+    border-color: var(--green-border);
+    color: var(--green-text);
+  }
+  .status-pill.live .dot {
+    background: var(--green);
+  }
+  .status-pill.warn {
+    background: var(--orange-bg);
+    border-color: var(--orange-border);
+    color: var(--orange-text);
+  }
+  .status-pill.warn .dot {
+    background: var(--orange);
+  }
+  .status-pill.error {
+    background: var(--red-bg);
+    border-color: var(--red-border);
+    color: var(--red-text);
+  }
+  .status-pill.error .dot {
+    background: var(--red);
+  }
+
+  .toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    flex-shrink: 0;
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    outline: none;
+    transition: background 120ms var(--ease), color 120ms var(--ease), border-color 120ms var(--ease), transform 120ms var(--ease);
+  }
+  .icon-btn svg {
+    width: 14px;
+    height: 14px;
+    display: block;
+    transition: transform 200ms var(--ease);
+  }
+  .icon-btn:hover {
+    background: var(--bg-sub);
+    color: var(--text-title);
+  }
+  .icon-btn:active {
+    background: var(--bg-shade);
+    transform: scale(0.94);
+  }
+  .icon-btn.active {
+    color: var(--accent);
+  }
+  .icon-btn.active:hover {
+    color: var(--accent-hover);
+    background: rgba(94, 106, 210, 0.1);
+  }
+  .icon-btn.danger:hover {
+    background: var(--red-hover-bg);
+    color: var(--red);
+  }
+
+  @keyframes spin360 {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  .icon-btn.spinning svg {
+    animation: spin360 720ms linear infinite;
+    color: var(--accent);
+  }
+  .icon-btn.chevron.compact svg {
+    transform: rotate(180deg);
+  }
+
+  /* Compact Strip */
+  .compact-strip {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    padding: 0 13px;
+    background: var(--bg-surface);
+  }
+  .app-shell.is-compact .compact-strip {
+    display: flex;
+  }
+  .app-shell.is-compact .full-body {
+    display: none;
+  }
+
+  .compact-ring {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+  }
+  .compact-amount {
+    font-size: 17px;
+    font-weight: 650;
+    color: var(--text-title);
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+  }
+  .compact-pct {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--green-text);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+  }
+  .compact-sep {
+    width: 1px;
+    height: 14px;
+    background: var(--divider);
+    margin-left: auto;
+    margin-right: 2px;
+  }
+  .compact-vertex {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+  }
+
+  /* Full Body */
+  .full-body {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-surface);
+  }
+
+  @keyframes revealSoft {
+    from { opacity: 0; transform: translateY(-3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .section {
+    padding: 13px 14px 12px;
+  }
+  .section-divider {
+    height: 1px;
+    background: var(--divider);
+    width: 100%;
+  }
+
+  /* Credit Header */
+  .credit-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .credit-name-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 21px;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    transition: color 130ms var(--ease);
+  }
+  .credit-name {
+    font-size: 12.5px;
+    font-weight: 560;
+    line-height: 1.2;
+    color: var(--text-title);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    letter-spacing: -0.015em;
+    transition: color 130ms var(--ease);
+  }
+  .credit-name-btn:hover .credit-name {
+    color: var(--accent);
+  }
+  .credits-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 21px;
+    padding: 0 5px 0 7px;
+    border-radius: 5px;
+    background: rgba(94, 106, 210, 0.10);
+    color: var(--accent);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+    flex-shrink: 0;
+    transition: background 130ms var(--ease), color 130ms var(--ease);
+  }
+  .credits-pill svg {
+    width: 10px;
+    height: 10px;
+    flex-shrink: 0;
+    display: block;
+  }
+  .credits-alert-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--orange);
+    margin-left: 1px;
+    flex-shrink: 0;
+  }
+  .credits-notice {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    background: var(--orange-bg);
+    border: 1px solid var(--orange-border);
+    color: var(--orange-text);
+    font-size: 11.5px;
+    font-weight: 560;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease);
+  }
+  .credits-notice.visible {
+    display: flex;
+  }
+  .credits-notice:hover {
+    background: #FDEBD7;
+  }
+  #creditsView.is-drop-target .credits-body {
+    outline: 2px dashed var(--accent);
+    outline-offset: -8px;
+    background: rgba(94, 106, 210, 0.04);
+  }
+  .credit-name-btn:hover .credits-pill {
+    background: rgba(94, 106, 210, 0.18);
+    color: var(--accent-dark);
+  }
+  .expiry-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 21px;
+    padding: 0 7px;
+    border-radius: 5px;
+    border: 1px solid var(--border-soft);
+    background: var(--bg-base);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 520;
+    color: var(--text-muted);
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+  }
+  .expiry-pill.warn {
+    background: var(--orange-bg);
+    border-color: var(--orange-border);
+    color: var(--orange-text);
+  }
+  .expiry-pill.error {
+    background: var(--red-bg);
+    border-color: var(--red-border);
+    color: var(--red-text);
+  }
+
+  /* Hero Balance Row */
+  .balance-row {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    margin-bottom: 10px;
+  }
+  .hero-amount {
+    font-size: 29px;
+    font-weight: 650;
+    line-height: 1.1;
+    letter-spacing: -0.04em;
+    font-variation-settings: "opsz" 32;
+    color: var(--text-title);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+  }
+  .orig-amount {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 450;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+  }
+  .pct-pill {
+    margin-left: auto;
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 23px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid var(--green-border);
+    background: var(--green-bg);
+    color: var(--green-text);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+    transition: background 180ms var(--ease), border-color 180ms var(--ease), color 180ms var(--ease);
+  }
+  .pct-pill .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+  }
+  .pct-pill.warn {
+    background: var(--orange-bg);
+    border-color: var(--orange-border);
+    color: var(--orange-text);
+  }
+  .pct-pill.warn .dot {
+    background: var(--orange);
+  }
+  .pct-pill.error {
+    background: var(--red-bg);
+    border-color: var(--red-border);
+    color: var(--red-text);
+  }
+  .pct-pill.error .dot {
+    background: var(--red);
+  }
+
+  /* Slim Progress Bar */
+  .progress-track {
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--bg-sub);
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: var(--green);
+    transition: width 360ms var(--ease), background 200ms var(--ease);
+  }
+  .progress-fill.warn { background: var(--orange); }
+  .progress-fill.error { background: var(--red); }
+
+  /* 2-col Property Row */
+  .props-grid {
+    display: grid;
+    grid-template-columns: 1fr 1px 1fr;
+    align-items: center;
+    gap: 12px;
+  }
+  .prop-divider {
+    width: 1px;
+    height: 28px;
+    background: var(--divider);
+  }
+  .prop-item {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .prop-label {
+    font-size: 11.5px;
+    font-weight: 480;
+    color: var(--text-faint);
+    letter-spacing: -0.005em;
+  }
+  .prop-val {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 580;
+    letter-spacing: -0.01em;
+    color: var(--text-title);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Vertex AI Section */
+  .vertex-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 9px;
+  }
+  .vertex-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-title);
+    letter-spacing: -0.015em;
+  }
+  .vertex-title svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    shape-rendering: geometricPrecision;
+  }
+
+  .token-chips {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .token-chip {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 6px 9px;
+    border-radius: 7px;
+    background: var(--chip-bg);
+    border: 1px solid var(--divider);
+    transition: background 140ms var(--ease), border-color 140ms var(--ease), transform 140ms var(--ease);
+  }
+  .token-chip:hover {
+    background: var(--chip-hover);
+    border-color: var(--border-hover);
+  }
+  .chip-key {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 550;
+    color: var(--text-faint);
+    letter-spacing: 0.06em;
+  }
+  .chip-val {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--text-title);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+  }
+
+  .cost-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .cost-pair {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+  }
+  .cost-lbl {
+    font-size: 11.5px;
+    font-weight: 480;
+    color: var(--text-faint);
+  }
+  .cost-val {
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text-title);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+  }
+  .cost-val.sub {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+
+  .model-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .model-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 8px 0 6px;
+    border-radius: 5px;
+    background: var(--tag-bg);
+    border: 1px solid var(--border-soft);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 520;
+    letter-spacing: -0.01em;
+    color: var(--text-body);
+    max-width: 204px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+  }
+  .model-chip svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    shape-rendering: geometricPrecision;
+  }
+  .model-chip:hover {
+    background: var(--bg-sub);
+    border-color: var(--border-hover);
+    color: var(--text-title);
+  }
+  .model-cost {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 480;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+    white-space: nowrap;
+  }
+
+  /* Error Callout */
+  .error-banner {
+    display: none;
+    margin: 0 14px 10px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    background: var(--red-bg);
+    border: 1px solid var(--red-border);
+    color: var(--red-text);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    cursor: pointer;
+    word-break: break-word;
+    transition: background 140ms var(--ease), border-color 140ms var(--ease);
+  }
+  .error-banner.visible {
+    display: block;
+  }
+  .error-banner:hover {
+    background: #FEE2E2;
+    border-color: #F87171;
+  }
+
+  /* Bottom Status Bar */
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 33px;
+    padding: 0 8px 0 13px;
+    background: var(--bg-base);
+    border-top: 1px solid var(--divider);
+    flex-shrink: 0;
+  }
+  .footer-meta {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 480;
+    letter-spacing: 0.01em;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+  }
+  .console-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 23px;
+    padding: 0 7px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--accent);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 560;
+    cursor: pointer;
+    transition: background 130ms var(--ease), color 130ms var(--ease);
+  }
+  .console-btn svg {
+    width: 11px;
+    height: 11px;
+  }
+  .console-btn:hover {
+    background: var(--bg-sub);
+    color: var(--accent-dark);
+  }
+
+  /* ==================== CREDITS LIST VIEW ==================== */
+  .credits-summary-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--green-bg);
+    border: 1px solid var(--green-border);
+    color: var(--green-text);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+    white-space: nowrap;
+  }
+  .credits-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px 10px;
+    background: var(--bg-surface);
+    overflow-y: hidden;
+  }
+  .credits-body.scrollable {
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .credit-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border-soft);
+    background: var(--bg-surface);
+    transition: border-color 140ms var(--ease), background 140ms var(--ease);
+  }
+  .credit-card:hover {
+    border-color: var(--border-hover);
+    background: #FCFCFD;
+  }
+  .credit-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .credit-card-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-title);
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .credit-card-right {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    min-height: 20px;
+  }
+  .credit-status-tag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 48px;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 5px;
+    border: 1px solid var(--border-soft);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 560;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+    background: var(--bg-sub);
+    color: var(--text-faint);
+    white-space: nowrap;
+    transition: opacity 120ms var(--ease);
+  }
+  .credit-status-tag.active {
+    background: var(--green-bg);
+    border-color: var(--green-border);
+    color: var(--green-text);
+  }
+  .credit-status-tag.expired {
+    background: var(--red-bg);
+    border-color: var(--red-border);
+    color: var(--red-text);
+  }
+  .card-hover-actions {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 120ms var(--ease);
+  }
+  .credit-card:hover .credit-status-tag,
+  .ended-card:hover .credit-status-tag,
+  .has-confirming .credit-status-tag {
+    opacity: 0;
+  }
+  .credit-card:hover .card-hover-actions,
+  .ended-card:hover .card-hover-actions,
+  .has-confirming .card-hover-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .credit-del-btn,
+  .credit-restore-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-faint);
+    cursor: pointer;
+    transition: background 120ms var(--ease), color 120ms var(--ease);
+  }
+  .credit-restore-btn:hover {
+    background: rgba(94, 106, 210, 0.12);
+    color: var(--accent);
+  }
+  .credit-del-btn:hover {
+    background: var(--red-hover-bg);
+    color: var(--red);
+  }
+  .credit-del-btn.confirming {
+    width: auto;
+    height: 20px;
+    padding: 0 7px;
+    background: var(--red);
+    color: #FFFFFF;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .credit-card-mid {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .credit-card-bal {
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+    color: var(--text-title);
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+  }
+  .credit-card-orig {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 450;
+    color: var(--text-faint);
+    margin-left: 5px;
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+  }
+  .credit-card-pct {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--green-text);
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+  }
+  .credit-card-pct.warn { color: var(--orange-text); }
+  .credit-card-pct.error { color: var(--red-text); }
+  .credit-card-bar {
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--bg-sub);
+    overflow: hidden;
+  }
+  .credit-card-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 480;
+    color: var(--text-faint);
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+  }
+  .credit-card-note {
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-faint);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .ended-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 6px 4px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 560;
+    cursor: pointer;
+    transition: background 120ms var(--ease), color 120ms var(--ease);
+  }
+  .ended-toggle:hover {
+    background: var(--tag-bg);
+    color: var(--text-title);
+  }
+  .ended-toggle svg {
+    width: 13px;
+    height: 13px;
+    transition: transform 180ms var(--ease);
+  }
+  .ended-toggle.open svg {
+    transform: rotate(180deg);
+  }
+  .ended-list {
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 6px;
+  }
+  .ended-list.open {
+    display: flex;
+    animation: fadeCardIn 110ms var(--ease);
+  }
+  @keyframes fadeCardIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  .ended-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 7px;
+    background: var(--chip-bg);
+    border: 1px solid var(--divider);
+  }
+  .ended-info {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .ended-name {
+    font-size: 11.5px;
+    font-weight: 540;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ended-sub {
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 480;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+    white-space: nowrap;
+  }
+  .empty-credits {
+    padding: 18px 10px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-faint);
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+  }
+
+  /* ==================== SETTINGS VIEW ==================== */
+  .settings-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 42px;
+    padding: 0 var(--rail-x);
+    background: var(--bg-base);
+    border-bottom: 1px solid var(--divider);
+    flex-shrink: 0;
+  }
+  .back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    margin-left: -6px;
+    padding: 0 6px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-title);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease);
+  }
+  .back-btn:hover {
+    background: var(--bg-sub);
+  }
+  .back-btn svg {
+    width: 14px;
+    height: 14px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .settings-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-3) calc(var(--rail-x) - 6px) var(--space-3) var(--rail-x);
+    background: var(--bg-surface);
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+  .settings-body::-webkit-scrollbar {
+    width: 6px;
+  }
+  .settings-body::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .settings-body::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: var(--radius-pill);
+  }
+  .settings-body:hover::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.16);
+  }
+  .settings-body::-webkit-scrollbar-thumb:hover {
+    background: rgba(0, 0, 0, 0.28);
+  }
+
+  /* Segmented Tabs */
+  .segmented {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-sub);
+    margin-bottom: var(--space-3);
+    flex-shrink: 0;
+  }
+  .seg-btn {
+    height: 26px;
+    border: none;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+  }
+  .seg-btn:hover {
+    color: var(--text-title);
+  }
+  .seg-btn.active {
+    background: var(--bg-surface);
+    color: var(--text-title);
+    font-weight: 560;
+    box-shadow: var(--shadow-lifted);
+  }
+  .lang-seg {
+    display: inline-grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-sub);
+    flex-shrink: 0;
+  }
+  .lang-btn {
+    height: 22px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+  }
+  .lang-btn:hover {
+    color: var(--text-title);
+  }
+  .lang-btn.active {
+    background: var(--bg-surface);
+    color: var(--text-title);
+    font-weight: 560;
+    box-shadow: var(--shadow-lifted);
+  }
+
+  .tab-pane {
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .tab-pane.active {
+    display: flex;
+  }
+
+  /* Hairline Setting Groups */
+  .setting-section-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-faint);
+    letter-spacing: 0.01em;
+    margin-bottom: -3px;
+    padding-left: 2px;
+  }
+  .setting-group {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    background: var(--bg-base);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+  .setting-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 7px 11px;
+  }
+  .setting-row + .setting-row {
+    border-top: 1px solid var(--divider);
+  }
+  .setting-row.inline {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 36px;
+    padding: 6px 11px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+  .field-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .field-row-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 7px;
+  }
+  .field label {
+    font-size: 11px;
+    font-weight: 560;
+    color: var(--text-muted);
+    letter-spacing: -0.005em;
+  }
+  .input-group {
+    display: flex;
+    gap: 6px;
+  }
+  .input {
+    width: 100%;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-surface);
+    color: var(--text-body);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    outline: none;
+    transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+  }
+  .input.mono {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 450;
+  }
+  .input:hover {
+    border-color: var(--border-hover);
+  }
+  .input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-ring);
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 29px;
+    padding: 0 11px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-surface);
+    color: var(--text-body);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 560;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  }
+  .btn:hover {
+    background: var(--bg-sub);
+    border-color: var(--border-hover);
+    color: var(--text-title);
+  }
+  .btn:active {
+    transform: scale(0.97);
+  }
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #FFFFFF;
+  }
+  .btn.primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    color: #FFFFFF;
+  }
+  .btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+
+  /* Switch */
+  .switch-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-body);
+  }
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 34px;
+    height: 19px;
+    flex-shrink: 0;
+  }
+  .switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+  .switch-track {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-pill);
+    background: var(--border);
+    cursor: pointer;
+    transition: background var(--dur-base) var(--ease);
+  }
+  .switch-track::before {
+    content: "";
+    position: absolute;
+    width: 15px;
+    height: 15px;
+    left: 2px;
+    top: 2px;
+    border-radius: 50%;
+    background: var(--bg-surface);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+    transition: transform var(--dur-base) var(--ease);
+  }
+  .switch input:checked + .switch-track {
+    background: var(--accent);
+  }
+  .switch input:checked + .switch-track::before {
+    transform: translateX(15px);
+  }
+
+  /* Opacity Slider */
+  .slider-inline {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 184px;
+    flex-shrink: 0;
+  }
+  .slider {
+    flex: 1;
+    -webkit-appearance: none;
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-shade);
+    outline: none;
+  }
+  .slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--bg-surface);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    cursor: pointer;
+  }
+  .slider-val {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
+    color: var(--text-title);
+    width: 36px;
+    text-align: right;
+  }
+
+  /* Connection Test Output */
+  .test-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .test-hint {
+    font-size: 11px;
+    color: var(--text-faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .test-output {
+    min-height: 50px;
+    max-height: 66px;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-soft);
+    background: var(--bg-base);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 450;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-y: auto;
+  }
+  .test-output.ok { color: var(--green-text); border-color: var(--green-border); background: var(--green-bg); }
+  .test-output.warn { color: var(--orange-text); border-color: var(--orange-border); background: var(--orange-bg); }
+
+  .settings-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px var(--rail-x);
+    background: var(--bg-base);
+    border-top: 1px solid var(--divider);
+    flex-shrink: 0;
+  }
+  .footer-link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 4px;
+    margin-left: -4px;
+    border: none;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--accent);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 560;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  }
+  .footer-link-btn:hover {
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+  }
+  .footer-link-btn svg {
+    width: 11px;
+    height: 11px;
+    flex-shrink: 0;
+  }
+  .startup-msg {
+    font-size: 11px;
+    color: var(--text-faint);
+    min-height: 14px;
+    padding: 0 2px;
+  }
+  .startup-msg:empty {
+    display: none;
+  }
+  .startup-msg.ok { color: var(--green-text); }
+  .startup-msg.err { color: var(--red-text); }
+  .footer-btns {
+    display: flex;
+    gap: 7px;
+  }
+
+  /* Floating Micro Tooltip */
+  .tooltip {
+    position: fixed;
+    z-index: 9998;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 300px;
+    padding: 5px 9px;
+    border-radius: 6px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-outer);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.10);
+    font-size: 11.5px;
+    color: var(--text-title);
+    white-space: pre-line;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(2px);
+    transition: opacity 110ms var(--ease), transform 110ms var(--ease);
+  }
+  .tooltip.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+</style>
+</head>
+<body>
+<div class="app-shell" id="appShell">
+
+  <!-- ==================== MAIN WIDGET VIEW ==================== -->
+  <div class="view active" id="mainView">
+    <header class="toolbar" id="mainToolbar">
+      <div class="drag-zone pywebview-drag-region" id="dragZone">
+        <!-- Original Indigo Cloud Badge SVG (trademark-safe) -->
+        <svg class="brand-svg" id="brandSvg" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="brandGrad" x1="6" y1="6" x2="94" y2="94" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#6D78DA"/>
+              <stop offset="100%" stop-color="#424DAE"/>
+            </linearGradient>
+          </defs>
+          <rect class="brand-bg" x="6" y="6" width="88" height="88" rx="24" fill="url(#brandGrad)"/>
+          <path d="M31 66h38a10 10 0 0 0 .6-20 14 14 0 0 0-27-4 11 11 0 0 0-11.6 24z" fill="#FFFFFF"/>
+          <circle class="brand-dot" cx="76" cy="25" r="7" fill="#5CE09C"/>
+        </svg>
+        <span class="header-title" id="headerTitle" data-i18n="header_title">GCP 크레딧</span>
+        <button class="lock-badge" id="btnLockBadge" data-tip="위치 고정됨 (클릭하여 해제)" data-i18n-tip="tip_lock_badge" aria-label="위치 고정 해제">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/>
+            <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>
+          </svg>
+        </button>
+        <span class="status-pill" id="modePill" style="display:none;"><span class="dot"></span><span id="modeText"></span></span>
+      </div>
+
+      <div class="toolbar-actions">
+        <button class="icon-btn" id="btnRefresh" data-tip="새로고침" data-i18n-tip="tip_refresh" aria-label="새로고침">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9L13.5 5.7"/>
+            <path d="M13.5 2.5v3.2h-3.2"/>
+          </svg>
+        </button>
+        <button class="icon-btn active" id="btnPin" data-tip="항상 위 해제" aria-label="항상 위">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <path id="pinHead" d="M9.5 2.5l4 4-1.8 1.8-2.2-.6-2.1-2.1-.6-2.2 1.8-1.8z" fill="currentColor"/>
+            <path d="M5.5 6.8l3.7 3.7"/>
+            <path d="M7.3 8.7L3 13"/>
+          </svg>
+        </button>
+        <button class="icon-btn chevron" id="btnCompact" data-tip="컴팩트 모드" aria-label="컴팩트 모드">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 10l4-4 4 4"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="btnSettings" data-tip="설정" data-i18n-tip="tip_settings" aria-label="설정">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+            <path d="M2.5 4h11M2.5 8h11M2.5 12h11"/>
+            <circle cx="10.2" cy="4" r="1.6" fill="#F9F9FA"/>
+            <circle cx="5.6" cy="8" r="1.6" fill="#F9F9FA"/>
+            <circle cx="9.6" cy="12" r="1.6" fill="#F9F9FA"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="btnHide" data-tip="숨기기" data-i18n-tip="tip_hide" aria-label="숨기기">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <path d="M3.5 8h9"/>
+          </svg>
+        </button>
+        <button class="icon-btn danger" id="btnClose" data-tip="종료" data-i18n-tip="tip_close" aria-label="종료">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <path d="M4 4l8 8M12 4l-8 8"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Compact Strip -->
+    <div class="compact-strip pywebview-drag-region" id="compactStrip">
+      <svg class="compact-ring" id="compactRing" viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.2" fill="none" stroke="#DEDEDE" stroke-width="1.5"/>
+        <circle id="compactRingArc" cx="8" cy="8" r="6.2" fill="none" stroke="#4CB782" stroke-width="1.8"
+          stroke-dasharray="38.96" stroke-dashoffset="7.2" transform="rotate(-90 8 8)" stroke-linecap="round"/>
+      </svg>
+      <span class="compact-amount" id="compactAmount">₩10,947</span>
+      <span class="compact-pct" id="compactPct">81.5%</span>
+      <span class="compact-sep"></span>
+      <span class="compact-vertex" id="compactVertex">1시간 ~₩0</span>
+    </div>
+
+    <!-- Full Body -->
+    <div class="full-body" id="fullBody">
+      <!-- Credit Section -->
+      <section class="section">
+        <div class="credit-head">
+          <button class="credit-name-btn" id="btnOpenCredits">
+            <span class="credit-name" id="creditName">Google Developer Program Monthly</span>
+            <span class="credits-pill" id="creditsCountPill">
+              <span id="creditsCountText">목록 1</span>
+              <span class="credits-alert-dot" id="creditsAlertDot" style="display:none;"></span>
+              <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4.5 2.5L8 6l-3.5 3.5"/>
+              </svg>
+            </span>
+          </button>
+          <span class="expiry-pill" id="expiryPill">~27.12.18</span>
+        </div>
+
+        <div class="balance-row">
+          <span class="hero-amount" id="remainingAmount">₩10,947</span>
+          <span class="orig-amount" id="originalAmount">/ ₩13,436</span>
+          <span class="pct-pill" id="pctPill"><span class="dot"></span><span id="pctText">81.5%</span></span>
+        </div>
+
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill" style="width:81.5%;"></div>
+        </div>
+
+        <div class="props-grid">
+          <div class="prop-item">
+            <span class="prop-label" data-i18n="lbl_month_net">월 실지출 / 예산</span>
+            <span class="prop-val" id="monthNet">₩0 / ₩1,000</span>
+          </div>
+          <div class="prop-divider"></div>
+          <div class="prop-item">
+            <span class="prop-label" data-i18n="lbl_today_used">오늘 차감</span>
+            <span class="prop-val" id="todayBq">₩0</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="section-divider"></div>
+
+      <!-- Vertex AI Real-Time Section -->
+      <section class="section">
+        <div class="vertex-head">
+          <span class="vertex-title">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3 6.5L8 13" stroke="#4285F4" stroke-width="1.9" stroke-linecap="round"/>
+              <path d="M13 6.5L8 13" stroke="#1A73E8" stroke-width="1.9" stroke-linecap="round"/>
+              <path d="M8 3V8.5" stroke="#1A73E8" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="8" cy="2.5" r="2" fill="#4285F4"/>
+              <circle cx="3" cy="6.5" r="2" fill="#4285F4"/>
+              <circle cx="13" cy="6.5" r="2" fill="#1A73E8"/>
+              <circle cx="8" cy="13" r="2.1" fill="#1A73E8"/>
+            </svg>
+            <span data-i18n="vertex_title">Vertex AI 실시간</span>
+          </span>
+          <span class="status-pill" id="vertexPill" style="display:none;"><span class="dot"></span><span id="vertexBadge"></span></span>
+        </div>
+
+        <div class="token-chips">
+          <div class="token-chip">
+            <span class="chip-key">IN</span>
+            <span class="chip-val" id="tokIn">0</span>
+          </div>
+          <div class="token-chip">
+            <span class="chip-key">OUT</span>
+            <span class="chip-val" id="tokOut">0</span>
+          </div>
+          <div class="token-chip">
+            <span class="chip-key">CACHE</span>
+            <span class="chip-val" id="tokCache">0</span>
+          </div>
+        </div>
+
+        <div class="cost-row">
+          <span class="cost-pair">
+            <span class="cost-lbl" data-i18n="lbl_vertex_today">오늘 추정</span>
+            <span class="cost-val" id="vertexTodayCost">~₩0</span>
+          </span>
+          <span class="cost-pair">
+            <span class="cost-lbl" data-i18n="lbl_vertex_1h">최근 1시간</span>
+            <span class="cost-val sub" id="vertex1hCost">~₩0</span>
+          </span>
+        </div>
+
+        <div class="model-row">
+          <span class="model-chip" id="modelChip" data-tip="활성 Vertex AI 모델 없음">
+            <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="geminiGrad" x1="1" y1="1" x2="13" y2="13" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#1A73E8"/>
+                  <stop offset="50%" stop-color="#5E6AD2"/>
+                  <stop offset="100%" stop-color="#8B46D6"/>
+                </linearGradient>
+              </defs>
+              <path d="M7 0.5C7.3 4.3 9.7 6.7 13.5 7C9.7 7.3 7.3 9.7 7 13.5C6.7 9.7 4.3 7.3 0.5 7C4.3 6.7 6.7 4.3 7 0.5Z" fill="url(#geminiGrad)"/>
+            </svg>
+            <span id="modelName">연결 대기</span>
+          </span>
+          <span class="model-cost" id="modelCost"></span>
+        </div>
+      </section>
+
+      <div class="error-banner" id="errorBanner" data-tip="클릭하여 설정 열기" data-i18n-tip="tip_error_banner"></div>
+
+      <footer class="footer">
+        <span class="footer-meta" id="footerMeta">결제 --:-- · 토큰 --:--</span>
+        <button class="console-btn" id="btnConsole" data-tip="GCP 결제 콘솔 열기" data-i18n-tip="tip_console">
+          <span data-i18n="btn_console">콘솔</span>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.5 11.5l7-7M6 4.5h5.5V10"/>
+          </svg>
+        </button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ==================== CREDITS LIST VIEW (OPTION A) ==================== -->
+  <div class="view" id="creditsView">
+    <header class="settings-header pywebview-drag-region" id="creditsHeader">
+      <button class="back-btn" id="btnCreditsBack">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 3.5L5.5 8l4.5 4.5"/>
+        </svg>
+        <span data-i18n="credits_title">크레딧 목록</span>
+      </button>
+      <span class="credits-summary-pill" id="creditsSummaryPill">사용 가능 1 · ₩10,947</span>
+    </header>
+
+    <div class="credits-body" id="creditsBody">
+      <button class="credits-notice" id="creditsNoticeBanner" type="button">
+        <span id="creditsNoticeText"></span>
+        <span data-i18n="banner_get_csv">CSV 받기 ↗</span>
+      </button>
+      <div id="activeCreditsList" style="display:flex;flex-direction:column;gap:7px;"></div>
+
+      <div id="endedCreditsWrap" style="display:none;flex-direction:column;gap:0;">
+        <button class="ended-toggle" id="btnToggleEnded">
+          <span id="endedToggleLabel">지난 크레딧 (0건)</span>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 6l4 4 4-4"/>
+          </svg>
+        </button>
+        <div class="ended-list" id="endedCreditsList"></div>
+      </div>
+    </div>
+
+    <div class="settings-footer">
+      <button class="footer-link-btn" id="btnCreditsConsole">
+        GCP 콘솔에서 CSV 받기
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4.5 11.5l7-7M6 4.5h5.5V10"/>
+        </svg>
+      </button>
+      <div class="footer-btns">
+        <button class="btn primary" id="btnImportCsv" data-i18n="btn_import_csv">CSV 가져오기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== INSTANT IN-APP SETTINGS VIEW ==================== -->
+  <div class="view" id="settingsView">
+    <header class="settings-header">
+      <div class="drag-zone pywebview-drag-region">
+        <button class="back-btn" id="btnSettingsBack">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 3.5L5.5 8l4.5 4.5"/>
+          </svg>
+          <span data-i18n="settings_title">설정</span>
+        </button>
+      </div>
+      <button class="icon-btn danger" id="btnSettingsClose" data-tip="닫기" data-i18n-tip="tip_close_settings" aria-label="설정 닫기">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          <path d="M4 4l8 8M12 4l-8 8"/>
+        </svg>
+      </button>
+    </header>
+
+    <div class="settings-body">
+      <div class="segmented">
+        <button class="seg-btn active" data-tab="gcp" data-i18n="tab_gcp">GCP 연결</button>
+        <button class="seg-btn" data-tab="general" data-i18n="tab_general">일반</button>
+      </div>
+
+      <!-- Tab: GCP Connection -->
+      <div class="tab-pane active" id="tabGcp">
+        <div class="setting-group">
+          <div class="setting-row">
+            <div class="field">
+              <label for="inSaPath" data-i18n="lbl_sa_path">서비스 계정 JSON 키</label>
+              <div class="input-group">
+                <input class="input mono" id="inSaPath" placeholder="C:\path\to\service-account.json" />
+                <button class="btn" id="btnBrowse" data-i18n="btn_browse">찾아보기</button>
+              </div>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="field-row">
+              <div class="field">
+                <label for="inProjectId" data-i18n="lbl_project_id">Project ID</label>
+                <input class="input mono" id="inProjectId" placeholder="my-gcp-project" />
+              </div>
+              <div class="field">
+                <label for="inBqLocation" data-i18n="lbl_bq_location">BQ 리전</label>
+                <input class="input mono" id="inBqLocation" placeholder="asia-northeast3" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-row">
+            <div class="field-row" style="grid-template-columns: 0.9fr 1.6fr;">
+              <div class="field">
+                <label for="inBqDataset" data-i18n="lbl_bq_dataset">데이터세트</label>
+                <input class="input mono" id="inBqDataset" placeholder="billing_export" />
+              </div>
+              <div class="field">
+                <label for="inBqTable" data-i18n="lbl_bq_table">결제 테이블</label>
+                <input class="input mono" id="inBqTable" placeholder="proj.billing_export.gcp_billing_export_v1_..." />
+              </div>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="field-row">
+              <div class="field">
+                <label for="inBqMin" data-i18n="lbl_bq_min">결제 갱신 (분, 최소 5)</label>
+                <input class="input mono" id="inBqMin" type="number" min="5" max="1440" />
+              </div>
+              <div class="field">
+                <label for="inMonSec" data-i18n="lbl_mon_sec">토큰 갱신 (초, 최소 60)</label>
+                <input class="input mono" id="inMonSec" type="number" min="60" max="3600" />
+              </div>
+            </div>
+          </div>
+          <div class="setting-row inline">
+            <span class="switch-label" data-i18n="lbl_mon_enabled">Vertex AI 실시간 토큰 조회</span>
+            <label class="switch">
+              <input type="checkbox" id="inMonEnabled" aria-label="Vertex AI 실시간 토큰 조회" />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="test-bar">
+          <button class="btn" id="btnTestConn" data-i18n="btn_test_conn">연결 테스트</button>
+          <span class="test-hint" data-i18n="hint_roles">필요 역할: BQ 뷰어 · 작업 사용자 · 모니터링 뷰어</span>
+        </div>
+        <div class="test-output" id="testOutput">연결 테스트를 누르면 OAuth2, BigQuery, Monitoring 상태를 점검합니다.</div>
+      </div>
+
+      <!-- Tab: General -->
+      <div class="tab-pane" id="tabGeneral">
+        <div class="setting-section-label" data-i18n="sec_display">표시 · 동작</div>
+        <div class="setting-group">
+          <div class="setting-row inline">
+            <span class="switch-label" data-i18n="lbl_language">언어</span>
+            <div class="lang-seg" role="radiogroup" aria-label="Language">
+              <button type="button" class="lang-btn active" data-lang="ko">한국어</button>
+              <button type="button" class="lang-btn" data-lang="en">English</button>
+            </div>
+          </div>
+          <div class="setting-row inline">
+            <span class="switch-label" data-i18n="lbl_opacity">창 투명도</span>
+            <div class="slider-inline">
+              <input class="slider" id="inOpacity" type="range" min="50" max="100" step="1" aria-label="창 투명도" />
+              <span class="slider-val" id="opacityVal">100%</span>
+            </div>
+          </div>
+          <div class="setting-row inline">
+            <span class="switch-label" data-i18n="lbl_locked">위젯 위치 고정</span>
+            <label class="switch">
+              <input type="checkbox" id="inLocked" aria-label="위젯 위치 고정" />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+          <div class="setting-row inline">
+            <span class="switch-label" data-i18n="lbl_taskbar_mode">작업 표시줄에 표시</span>
+            <label class="switch">
+              <input type="checkbox" id="inTaskbarMode" aria-label="작업 표시줄에 표시" />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+          <div class="setting-row inline">
+            <span class="switch-label" data-i18n="lbl_watch_downloads">다운로드 폴더 CSV 자동 반영</span>
+            <label class="switch">
+              <input type="checkbox" id="inWatchDownloads" aria-label="다운로드 폴더 CSV 자동 반영" />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+          <div class="setting-row inline">
+            <span class="switch-label" data-i18n="lbl_startup">Windows 시작 시 자동 실행</span>
+            <label class="switch">
+              <input type="checkbox" id="inStartup" aria-label="Windows 시작 시 자동 실행" />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+        </div>
+        <div class="startup-msg" id="startupMsg"></div>
+
+        <div class="setting-section-label" data-i18n="sec_console_budget">콘솔 · 예산 · 환율</div>
+        <div class="setting-group">
+          <div class="setting-row">
+            <div class="field">
+              <label for="inConsoleAuthuser" data-i18n="lbl_console_authuser">GCP 콘솔 구글 계정 (선택 · 이메일 또는 인덱스)</label>
+              <input class="input mono" id="inConsoleAuthuser" placeholder="example@gmail.com" />
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="field-row">
+              <div class="field">
+                <label for="inBudget" data-i18n="lbl_budget">월 예산 (₩)</label>
+                <input class="input mono" id="inBudget" type="number" step="any" />
+              </div>
+              <div class="field">
+                <label for="inFx" data-i18n="lbl_fx">USD → KRW 환율</label>
+                <input class="input mono" id="inFx" type="number" step="any" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="settings-footer" style="justify-content: flex-end;">
+      <div class="footer-btns">
+        <button class="btn" id="btnCancelSettings" data-i18n="btn_cancel">취소</button>
+        <button class="btn primary" id="btnSaveSettings" data-i18n="btn_save">저장 & 새로고침</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Floating Tooltip -->
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+(() => {
+  const SHADOW_PAD = 12;
+  const MAIN_CARD_WIDTH = 384;
+  const MAIN_WIDTH = MAIN_CARD_WIDTH + SHADOW_PAD * 2;
+  const CREDITS_WIDTH = MAIN_WIDTH;
+  const SETTINGS_CARD_WIDTH = 468;
+  const SETTINGS_CARD_HEIGHT = 560;
+  const SETTINGS_WIDTH = SETTINGS_CARD_WIDTH + SHADOW_PAD * 2;
+  const SETTINGS_HEIGHT = SETTINGS_CARD_HEIGHT + SHADOW_PAD * 2;
+  const RING_CIRC = 2 * Math.PI * 6.2;
+
+  let currentState = null;
+  let currentLang = "ko";
+  let currentView = "main";
+  let isSettingsWindow = false;
+  let isCompact = false;
+  let lastMainHeight = 406 + SHADOW_PAD * 2;
+  let endedCreditsOpen = false;
+  let tipTimer = null;
+  let activeTipTarget = null;
+  let lastSyncNotice = "";
+  let syncToastTimer = null;
+
+  const I18N = {
+    ko: {
+      doc_title: "GCP 크레딧 모니터",
+      header_title: "GCP 크레딧",
+      tip_lock_badge: "위치 고정됨 (클릭하여 해제)",
+      tip_refresh: "새로고침",
+      tip_pin_off: "항상 위 해제",
+      tip_pin_on: "항상 위 고정",
+      tip_compact_on: "컴팩트 모드",
+      tip_compact_off: "펼치기",
+      tip_settings: "설정",
+      tip_hide: "숨기기",
+      tip_close: "종료",
+      tip_close_settings: "닫기",
+      tip_error_banner: "클릭하여 설정 열기",
+      tip_console: "GCP 결제 콘솔 열기",
+      lbl_month_net: "월 실지출 / 예산",
+      lbl_today_used: "오늘 차감",
+      vertex_title: "Vertex AI 실시간",
+      lbl_vertex_today: "오늘 추정",
+      lbl_vertex_1h: "최근 1시간",
+      btn_console: "콘솔",
+      status_error: "오류",
+      error_prefix: "오류: ",
+      compact_1h: "1시간 ",
+      list_count: "목록 {n}",
+      new_credit_detected: "새 크레딧 감지됨 ({n}건)",
+      mon_off: "모니터링 꺼짐",
+      mon_off_tip: "설정에서 모니터링을 활성화하세요",
+      wait_key: "키 연결 대기",
+      wait_key_tip: "설정에서 서비스 계정 JSON 키를 연결하세요",
+      no_usage: "사용 내역 없음",
+      no_active_model: "활성 Vertex AI 모델 없음",
+      footer_default: "결제 --:-- · 토큰 --:--",
+      credits_title: "크레딧 목록",
+      summary_pill: "사용 가능 {n} · {amt}",
+      empty_credits: "사용 가능한 크레딧이 없습니다. CSV 가져오기로 동기화하세요.",
+      banner_get_csv: "CSV 받기 ↗",
+      ended_toggle: "지난 크레딧 (사용됨 · 만료됨 {n}건)",
+      status_active: "사용 가능",
+      status_used: "사용됨",
+      status_expired: "만료됨",
+      period_unset: "기간 미지정",
+      unused_amt: "미사용 {amt}",
+      orig_amt: "원래 {amt}",
+      title_restore: "사용 가능으로 복원",
+      title_perm_del: "영구 삭제",
+      aria_del: "삭제",
+      confirm_del: "삭제?",
+      footer_get_csv: "GCP 콘솔에서 CSV 받기",
+      btn_import_csv: "CSV 가져오기",
+      paste_source: "클립보드",
+      settings_title: "설정",
+      tab_gcp: "GCP 연결",
+      tab_general: "일반",
+      lbl_sa_path: "서비스 계정 JSON 키",
+      btn_browse: "찾아보기",
+      lbl_project_id: "Project ID",
+      lbl_bq_location: "BQ 리전",
+      lbl_bq_dataset: "데이터세트",
+      lbl_bq_table: "결제 테이블",
+      lbl_bq_min: "결제 갱신 (분, 최소 5)",
+      lbl_mon_sec: "토큰 갱신 (초, 최소 60)",
+      lbl_mon_enabled: "Vertex AI 실시간 토큰 조회",
+      btn_test_conn: "연결 테스트",
+      btn_testing: "테스트 중...",
+      testing_msg: "GCP API에 연결 테스트 중입니다...",
+      test_empty: "결과 없음",
+      test_err_prefix: "테스트 오류: ",
+      test_default: "연결 테스트를 누르면 OAuth2, BigQuery, Monitoring 상태를 점검합니다.",
+      hint_roles: "필요 역할: BQ 뷰어 · 작업 사용자 · 모니터링 뷰어",
+      sec_display: "표시 · 동작",
+      lbl_language: "언어",
+      lbl_opacity: "창 투명도",
+      lbl_locked: "위젯 위치 고정",
+      lbl_taskbar_mode: "작업 표시줄에 표시",
+      lbl_watch_downloads: "다운로드 폴더 CSV 자동 반영",
+      lbl_startup: "Windows 시작 시 자동 실행",
+      sec_console_budget: "콘솔 · 예산 · 환율",
+      lbl_console_authuser: "GCP 콘솔 구글 계정 (선택 · 이메일 또는 인덱스)",
+      lbl_budget: "월 예산 (₩)",
+      lbl_fx: "USD → KRW 환율",
+      btn_cancel: "취소",
+      btn_save: "저장 & 새로고침",
+    },
+    en: {
+      doc_title: "GCP Credit Monitor",
+      header_title: "GCP Credits",
+      tip_lock_badge: "Position locked (click to unlock)",
+      tip_refresh: "Refresh",
+      tip_pin_off: "Unpin from top",
+      tip_pin_on: "Pin on top",
+      tip_compact_on: "Compact mode",
+      tip_compact_off: "Expand",
+      tip_settings: "Settings",
+      tip_hide: "Hide",
+      tip_close: "Quit",
+      tip_close_settings: "Close",
+      tip_error_banner: "Click to open Settings",
+      tip_console: "Open GCP Billing Console",
+      lbl_month_net: "Monthly Net / Budget",
+      lbl_today_used: "Used Today",
+      vertex_title: "Vertex AI Live",
+      lbl_vertex_today: "Est. Today",
+      lbl_vertex_1h: "Last 1h",
+      btn_console: "Console",
+      status_error: "ERR",
+      error_prefix: "Error: ",
+      compact_1h: "1h ",
+      list_count: "List {n}",
+      new_credit_detected: "New credit detected ({n})",
+      mon_off: "Monitoring off",
+      mon_off_tip: "Enable monitoring in Settings",
+      wait_key: "Waiting for key",
+      wait_key_tip: "Connect a service account JSON key in Settings",
+      no_usage: "No usage yet",
+      no_active_model: "No active Vertex AI model",
+      footer_default: "Billing --:-- · Tokens --:--",
+      credits_title: "Credits List",
+      summary_pill: "Active {n} · {amt}",
+      empty_credits: "No active credits. Use Import CSV to sync.",
+      banner_get_csv: "Get CSV ↗",
+      ended_toggle: "Past Credits (Used · Expired {n})",
+      status_active: "Active",
+      status_used: "Used",
+      status_expired: "Expired",
+      period_unset: "No period",
+      unused_amt: "Unused {amt}",
+      orig_amt: "Orig {amt}",
+      title_restore: "Restore to active",
+      title_perm_del: "Delete permanently",
+      aria_del: "Delete",
+      confirm_del: "Delete?",
+      footer_get_csv: "Get CSV in GCP Console",
+      btn_import_csv: "Import CSV",
+      paste_source: "Clipboard",
+      settings_title: "Settings",
+      tab_gcp: "GCP Connection",
+      tab_general: "General",
+      lbl_sa_path: "Service Account JSON Key",
+      btn_browse: "Browse",
+      lbl_project_id: "Project ID",
+      lbl_bq_location: "BQ Location",
+      lbl_bq_dataset: "Dataset",
+      lbl_bq_table: "Billing Table",
+      lbl_bq_min: "Billing Sync (min, min 5)",
+      lbl_mon_sec: "Token Sync (sec, min 60)",
+      lbl_mon_enabled: "Vertex AI Live Token Tracking",
+      btn_test_conn: "Test Connection",
+      btn_testing: "Testing...",
+      testing_msg: "Testing GCP API connection...",
+      test_empty: "No result",
+      test_err_prefix: "Test error: ",
+      test_default: "Click Test Connection to check OAuth2, BigQuery, and Monitoring.",
+      hint_roles: "Roles: BQ Viewer · Job User · Monitoring Viewer",
+      sec_display: "Display & Behavior",
+      lbl_language: "Language",
+      lbl_opacity: "Window Opacity",
+      lbl_locked: "Lock Widget Position",
+      lbl_taskbar_mode: "Show in Taskbar",
+      lbl_watch_downloads: "Auto-sync CSV from Downloads",
+      lbl_startup: "Run at Windows Startup",
+      sec_console_budget: "Console · Budget · FX",
+      lbl_console_authuser: "GCP Console Account (optional · email or index)",
+      lbl_budget: "Monthly Budget (₩)",
+      lbl_fx: "USD → KRW Rate",
+      btn_cancel: "Cancel",
+      btn_save: "Save & Refresh",
+    },
+  };
+
+  function t(key, vars) {
+    const dict = I18N[currentLang] || I18N.ko;
+    let out = dict[key] ?? I18N.ko[key] ?? key;
+    if (vars) {
+      Object.keys(vars).forEach((k) => {
+        out = out.replace(`{${k}}`, String(vars[k]));
+      });
+    }
+    return out;
+  }
+
+  function localizeCreditName(name) {
+    const raw = String(name || "");
+    if (currentLang === "en" && raw === "가입 환영 크레딧") return "Free Trial Credit";
+    return raw || t("header_title");
+  }
+
+  function localizeCreditNote(note) {
+    const raw = String(note || "");
+    if (currentLang !== "en") return raw;
+    if (raw === "월간 프로 혜택") return "Monthly Pro benefit";
+    if (raw === "무료 체험판") return "Free trial";
+    if (raw === "만료 잔액") return "Expired balance";
+    return raw;
+  }
+
+  function applyLanguage(lang) {
+    currentLang = (String(lang || "ko").toLowerCase() === "en") ? "en" : "ko";
+    document.documentElement.lang = currentLang;
+    document.title = t("doc_title");
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      el.textContent = t(el.dataset.i18n);
+    });
+    document.querySelectorAll("[data-i18n-tip]").forEach((el) => {
+      el.dataset.tip = t(el.dataset.i18nTip);
+    });
+    document.querySelectorAll(".lang-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.lang === currentLang);
+    });
+    const out = $("testOutput");
+    if (out && out.className === "test-output") {
+      const txt = out.textContent.trim();
+      if (!txt || txt === I18N.ko.test_default || txt === I18N.en.test_default) {
+        out.textContent = t("test_default");
+      }
+    }
+    if (!syncToastTimer) resetCreditsFooterLink();
+  }
+
+  const $ = (id) => document.getElementById(id);
+  const api = () => (window.pywebview && window.pywebview.api) ? window.pywebview.api : null;
+
+  function setStatusPill(el, kind, text) {
+    el.className = "status-pill" + (kind ? " " + kind : "");
+    el.querySelector("span:last-child").textContent = text;
+  }
+
+  function applyGcpIconMode(isError) {
+    const svg = $("brandSvg");
+    const bg = svg.querySelector(".brand-bg");
+    const dot = svg.querySelector(".brand-dot");
+    if (bg) bg.setAttribute("fill", isError ? "#EB5757" : "url(#brandGrad)");
+    if (dot) dot.setAttribute("fill", isError ? "#FFD1D1" : "#5CE09C");
+  }
+
+  function measureMainHeight() {
+    const toolbarH = 36;
+    if (isCompact) {
+      return toolbarH + 48 + 2 + SHADOW_PAD * 2;
+    }
+    const body = $("fullBody");
+    const bodyH = Math.ceil(body.getBoundingClientRect().height);
+    return Math.max(toolbarH + 180, toolbarH + bodyH + 2) + SHADOW_PAD * 2;
+  }
+
+  function syncWindowSize() {
+    const bridge = api();
+    if (!bridge || currentView !== "main") return;
+    requestAnimationFrame(() => {
+      if (currentView !== "main") return;
+      const h = measureMainHeight();
+      if (!isCompact && window.innerWidth <= MAIN_WIDTH + 4) {
+        lastMainHeight = h;
+      }
+      bridge.resize_window(MAIN_WIDTH, h, false);
+    });
+  }
+
+  function makeDelSvg() {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("width", "12");
+    svg.setAttribute("height", "12");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.6");
+    svg.setAttribute("stroke-linecap", "round");
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", "M4.5 4.5l7 7M11.5 4.5l-7 7");
+    svg.appendChild(p);
+    return svg;
+  }
+
+  function makeRestoreSvg() {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("width", "12");
+    svg.setAttribute("height", "12");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.6");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    const p1 = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p1.setAttribute("d", "M3.2 8a4.8 4.8 0 1 0 1.4-3.4L3.2 6");
+    const p2 = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p2.setAttribute("d", "M3.2 3v3h3");
+    svg.appendChild(p1);
+    svg.appendChild(p2);
+    return svg;
+  }
+
+  function renderCreditsView(s) {
+    if (!s) return;
+    const list = Array.isArray(s.credits_list) ? s.credits_list : [];
+    const active = list.filter((c) => c.status === "active");
+    const ended = list.filter((c) => c.status !== "active");
+
+    $("creditsSummaryPill").textContent = t("summary_pill", {
+      n: s.active_credits_count ?? active.length,
+      amt: s.active_remaining_text || s.remaining_text || "₩0",
+    });
+
+    const activeBox = $("activeCreditsList");
+    activeBox.textContent = "";
+    if (active.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty-credits";
+      empty.textContent = t("empty_credits");
+      activeBox.appendChild(empty);
+    } else {
+      active.forEach((c) => {
+        const card = document.createElement("div");
+        card.className = "credit-card";
+
+        const top = document.createElement("div");
+        top.className = "credit-card-top";
+        const nm = document.createElement("span");
+        nm.className = "credit-card-name";
+        nm.textContent = localizeCreditName(c.name);
+        const right = document.createElement("div");
+        right.className = "credit-card-right";
+        const tag = document.createElement("span");
+        tag.className = "credit-status-tag active";
+        tag.textContent = t("status_active");
+        const actions = document.createElement("div");
+        actions.className = "card-hover-actions";
+        const del = document.createElement("button");
+        del.className = "credit-del-btn";
+        del.dataset.delId = c.id;
+        del.dataset.isActive = "1";
+        del.setAttribute("aria-label", t("aria_del"));
+        del.appendChild(makeDelSvg());
+        actions.appendChild(del);
+        right.appendChild(tag);
+        right.appendChild(actions);
+        top.appendChild(nm);
+        top.appendChild(right);
+
+        const mid = document.createElement("div");
+        mid.className = "credit-card-mid";
+        const leftNums = document.createElement("div");
+        const bal = document.createElement("span");
+        bal.className = "credit-card-bal";
+        bal.textContent = c.remaining_text;
+        const orig = document.createElement("span");
+        orig.className = "credit-card-orig";
+        orig.textContent = "/ " + c.original_text;
+        leftNums.appendChild(bal);
+        leftNums.appendChild(orig);
+        const pct = document.createElement("span");
+        pct.className = "credit-card-pct" + (c.level ? " " + c.level : "");
+        pct.textContent = Number(c.remaining_pct || 0).toFixed(1) + "%";
+        mid.appendChild(leftNums);
+        mid.appendChild(pct);
+
+        const bar = document.createElement("div");
+        bar.className = "credit-card-bar";
+        const fill = document.createElement("div");
+        fill.className = "progress-fill" + (c.level ? " " + c.level : "");
+        fill.style.width = Math.max(0, Math.min(100, Number(c.remaining_pct || 0))).toFixed(1) + "%";
+        bar.appendChild(fill);
+
+        const meta = document.createElement("div");
+        meta.className = "credit-card-meta";
+        const per = document.createElement("span");
+        per.textContent = c.period_text || t("period_unset");
+        const note = document.createElement("span");
+        note.className = "credit-card-note";
+        note.textContent = localizeCreditNote(c.note);
+        meta.appendChild(per);
+        meta.appendChild(note);
+
+        card.appendChild(top);
+        card.appendChild(mid);
+        card.appendChild(bar);
+        card.appendChild(meta);
+        activeBox.appendChild(card);
+      });
+    }
+
+    const endedWrap = $("endedCreditsWrap");
+    const endedBox = $("endedCreditsList");
+    endedBox.textContent = "";
+    if (ended.length > 0) {
+      endedWrap.style.display = "flex";
+      $("endedToggleLabel").textContent = t("ended_toggle", { n: ended.length });
+      $("btnToggleEnded").classList.toggle("open", endedCreditsOpen);
+      $("endedCreditsList").classList.toggle("open", endedCreditsOpen);
+
+      ended.forEach((c) => {
+        const row = document.createElement("div");
+        row.className = "ended-card";
+        const info = document.createElement("div");
+        info.className = "ended-info";
+        const nm = document.createElement("span");
+        nm.className = "ended-name";
+        nm.textContent = localizeCreditName(c.name);
+        const sub = document.createElement("span");
+        sub.className = "ended-sub";
+        const amtPart = c.status === "expired"
+          ? t("unused_amt", { amt: c.remaining_text })
+          : t("orig_amt", { amt: c.original_text });
+        sub.textContent = (c.period_text ? c.period_text + " · " : "") + amtPart;
+        info.appendChild(nm);
+        info.appendChild(sub);
+
+        const right = document.createElement("div");
+        right.className = "credit-card-right";
+        const tag = document.createElement("span");
+        tag.className = "credit-status-tag" + (c.status === "expired" ? " expired" : "");
+        tag.textContent = c.status === "expired" ? t("status_expired") : t("status_used");
+        const actions = document.createElement("div");
+        actions.className = "card-hover-actions";
+        const resBtn = document.createElement("button");
+        resBtn.className = "credit-restore-btn";
+        resBtn.dataset.restoreId = c.id;
+        resBtn.title = t("title_restore");
+        resBtn.appendChild(makeRestoreSvg());
+        const del = document.createElement("button");
+        del.className = "credit-del-btn";
+        del.dataset.delId = c.id;
+        del.dataset.isActive = "0";
+        del.title = t("title_perm_del");
+        del.appendChild(makeDelSvg());
+        actions.appendChild(resBtn);
+        actions.appendChild(del);
+        right.appendChild(tag);
+        right.appendChild(actions);
+
+        row.appendChild(info);
+        row.appendChild(right);
+        endedBox.appendChild(row);
+      });
+    } else {
+      endedWrap.style.display = "none";
+    }
+  }
+
+  function renderState(s) {
+    if (!s) return;
+    currentState = s;
+    applyLanguage(s.language || (s.config && s.config.language) || "ko");
+
+    // Toolbar status pill + brand icon
+    const hasErr = Boolean(s.has_error);
+    applyGcpIconMode(hasErr);
+    const modePill = $("modePill");
+    if (hasErr) {
+      modePill.style.display = "inline-flex";
+      setStatusPill(modePill, "error", t("status_error"));
+    } else if (s.is_demo) {
+      modePill.style.display = "inline-flex";
+      setStatusPill(modePill, "", "DEMO");
+    } else {
+      modePill.style.display = "none";
+    }
+
+    // Refresh spinner
+    $("btnRefresh").classList.toggle("spinning", Boolean(s.is_refreshing));
+
+    // Pin button
+    const pinned = Boolean(s.window && s.window.always_on_top);
+    $("btnPin").classList.toggle("active", pinned);
+    $("btnPin").dataset.tip = pinned ? t("tip_pin_off") : t("tip_pin_on");
+    $("pinHead").setAttribute("fill", pinned ? "currentColor" : "none");
+
+    // Drag region toggle when locked
+    const locked = Boolean(s.window && s.window.locked);
+    $("dragZone").classList.toggle("pywebview-drag-region", !locked);
+    $("compactStrip").classList.toggle("pywebview-drag-region", !locked);
+    $("creditsHeader").classList.toggle("pywebview-drag-region", !locked);
+    $("btnLockBadge").classList.toggle("visible", locked);
+
+    // Compact state
+    const nextCompact = Boolean(s.window && s.window.compact_mode);
+    const compactChanged = nextCompact !== isCompact;
+    isCompact = nextCompact;
+    $("appShell").classList.toggle("is-compact", isCompact);
+    $("btnCompact").classList.toggle("compact", isCompact);
+    $("btnCompact").dataset.tip = isCompact ? t("tip_compact_off") : t("tip_compact_on");
+
+    // Credit card
+    $("creditName").textContent = localizeCreditName(s.credit_name);
+    const totalCredits = Number(s.total_credits_count ?? (Array.isArray(s.credits_list) ? s.credits_list.length : 1));
+    $("creditsCountText").textContent = t("list_count", { n: totalCredits });
+    $("creditsAlertDot").style.display = s.credits_alert ? "inline-block" : "none";
+    const noticeBanner = $("creditsNoticeBanner");
+    const unreg = Array.isArray(s.unregistered_bq_credits) ? s.unregistered_bq_credits : [];
+    const remInfo = s.renewal_reminder || {};
+    if (unreg.length > 0) {
+      $("creditsNoticeText").textContent = t("new_credit_detected", { n: unreg.length });
+      noticeBanner.classList.add("visible");
+    } else if (remInfo.due && remInfo.message) {
+      $("creditsNoticeText").textContent = remInfo.message;
+      noticeBanner.classList.add("visible");
+    } else {
+      noticeBanner.classList.remove("visible");
+    }
+    if (s.csv_sync_notice && s.csv_sync_notice !== lastSyncNotice) {
+      lastSyncNotice = s.csv_sync_notice;
+      if (typeof showCreditsToast === "function") showCreditsToast(s.csv_sync_notice);
+    }
+    renderCreditsView(s);
+    const expEl = $("expiryPill");
+    if (s.expiry_text) {
+      expEl.style.display = "inline-flex";
+      expEl.textContent = s.expiry_text;
+      expEl.className = "expiry-pill" + (s.expiry_level ? " " + s.expiry_level : "");
+    } else {
+      expEl.style.display = "none";
+    }
+
+    $("remainingAmount").textContent = s.remaining_text;
+    $("originalAmount").textContent = "/ " + s.original_text;
+    const pct = Math.max(0, Math.min(100, Number(s.remaining_pct || 0)));
+    const level = s.remaining_level || ""; // "", "warn", "error"
+
+    const pctPill = $("pctPill");
+    pctPill.className = "pct-pill" + (level ? " " + level : "");
+    $("pctText").textContent = pct.toFixed(1) + "%";
+
+    const fill = $("progressFill");
+    fill.className = "progress-fill" + (level ? " " + level : "");
+    fill.style.width = pct.toFixed(1) + "%";
+
+    $("monthNet").textContent = s.month_net_text;
+    $("todayBq").textContent = s.today_bq_text;
+
+    // Compact strip
+    $("compactAmount").textContent = s.remaining_text;
+    $("compactPct").textContent = pct.toFixed(1) + "%";
+    $("compactPct").style.color = level === "error" ? "#C53030" : (level === "warn" ? "#B45309" : "#1E7A4B");
+    $("compactVertex").textContent = t("compact_1h") + s.vertex_1h_cost_text;
+    const arc = $("compactRingArc");
+    arc.setAttribute("stroke-dashoffset", String(RING_CIRC * (1 - pct / 100)));
+    arc.setAttribute("stroke", level === "error" ? "#EB5757" : (level === "warn" ? "#F2994A" : "#4CB782"));
+
+    // Vertex AI
+    const vertexPill = $("vertexPill");
+    if (!s.monitoring_enabled) {
+      vertexPill.style.display = "inline-flex";
+      setStatusPill(vertexPill, "", "OFF");
+      $("tokIn").textContent = "—";
+      $("tokOut").textContent = "—";
+      $("tokCache").textContent = "—";
+      $("vertexTodayCost").textContent = "—";
+      $("vertex1hCost").textContent = "—";
+      $("modelName").textContent = t("mon_off");
+      $("modelCost").textContent = "";
+      $("modelChip").dataset.tip = t("mon_off_tip");
+    } else if (s.is_demo) {
+      vertexPill.style.display = "none";
+      $("tokIn").textContent = "0";
+      $("tokOut").textContent = "0";
+      $("tokCache").textContent = "0";
+      $("vertexTodayCost").textContent = s.vertex_today_cost_text;
+      $("vertex1hCost").textContent = s.vertex_1h_cost_text;
+      $("modelName").textContent = t("wait_key");
+      $("modelCost").textContent = "";
+      $("modelChip").dataset.tip = t("wait_key_tip");
+    } else {
+      if (s.mon_error) {
+        vertexPill.style.display = "inline-flex";
+        setStatusPill(vertexPill, "error", "ERR");
+      } else {
+        vertexPill.style.display = "none";
+      }
+      $("tokIn").textContent = s.tok_in_text;
+      $("tokOut").textContent = s.tok_out_text;
+      $("tokCache").textContent = s.tok_cache_text;
+      $("vertexTodayCost").textContent = s.vertex_today_cost_text;
+      $("vertex1hCost").textContent = s.vertex_1h_cost_text;
+      $("modelName").textContent = s.top_model_name || t("no_usage");
+      $("modelCost").textContent = s.top_model_meta || "";
+      $("modelChip").dataset.tip = s.top_model_tooltip || t("no_active_model");
+    }
+
+    // Error banner
+    const errEl = $("errorBanner");
+    if (s.error_text) {
+      errEl.textContent = t("error_prefix") + s.error_text;
+      errEl.classList.add("visible");
+    } else {
+      errEl.textContent = "";
+      errEl.classList.remove("visible");
+    }
+
+    // Footer
+    $("footerMeta").textContent = s.footer_text || t("footer_default");
+
+    if (currentView === "main") {
+      syncWindowSize();
+    }
+  }
+
+  function populateSettingsForm(s) {
+    const c = (s && s.config) ? s.config : {};
+    const cr = c.credit || {};
+    const w = c.window || {};
+    applyLanguage((s && s.language) || c.language || "ko");
+    $("inSaPath").value = c.service_account_path || "";
+    $("inProjectId").value = c.project_id || "";
+    $("inBqDataset").value = c.bq_dataset || "";
+    $("inBqLocation").value = c.bq_location || "";
+    $("inBqTable").value = c.bq_table || "";
+    $("inConsoleAuthuser").value = c.console_authuser || "";
+    $("inBqMin").value = c.bq_refresh_minutes ?? 15;
+    $("inMonSec").value = c.monitoring_refresh_seconds ?? 180;
+    $("inMonEnabled").checked = Boolean(c.monitoring_enabled ?? true);
+
+    $("inBudget").value = cr.monthly_budget_limit ?? 1000;
+    $("inFx").value = c.usd_to_krw ?? 1450;
+
+    const opPct = Math.round(Number(w.opacity ?? 1.0) * 100);
+    $("inOpacity").value = opPct;
+    $("opacityVal").textContent = opPct + "%";
+    $("inLocked").checked = Boolean(w.locked);
+    $("inTaskbarMode").checked = Boolean(w.taskbar_mode ?? true);
+    $("inWatchDownloads").checked = Boolean((c.csv_sync || {}).watch_downloads ?? true);
+    $("inStartup").checked = Boolean(s && s.startup_enabled);
+    $("startupMsg").textContent = "";
+    $("startupMsg").className = "startup-msg";
+    $("testOutput").className = "test-output";
+    $("testOutput").textContent = t("test_default");
+  }
+
+  function collectSettingsForm() {
+    return {
+      service_account_path: $("inSaPath").value.trim(),
+      project_id: $("inProjectId").value.trim(),
+      bq_dataset: $("inBqDataset").value.trim(),
+      bq_location: $("inBqLocation").value.trim(),
+      bq_table: $("inBqTable").value.trim(),
+      console_authuser: $("inConsoleAuthuser").value.trim(),
+      language: currentLang,
+      bq_refresh_minutes: Number($("inBqMin").value || 15),
+      monitoring_enabled: $("inMonEnabled").checked,
+      monitoring_refresh_seconds: Number($("inMonSec").value || 180),
+      usd_to_krw: Number($("inFx").value || 1450),
+      credit: {
+        monthly_budget_limit: Number($("inBudget").value || 0),
+      },
+      window: {
+        opacity: Number($("inOpacity").value || 100) / 100,
+        locked: $("inLocked").checked,
+        taskbar_mode: $("inTaskbarMode").checked,
+      },
+      csv_sync: {
+        watch_downloads: $("inWatchDownloads").checked,
+      },
+    };
+  }
+
+  function finishViewReveal() {
+    requestAnimationFrame(() => {
+      $("appShell").classList.remove("is-switching");
+    });
+  }
+
+  function measureCreditsHeight() {
+    const cv = $("creditsView");
+    const hdr = cv.querySelector(".settings-header");
+    const body = $("creditsBody");
+    const ftr = cv.querySelector(".settings-footer");
+    const activeList = $("activeCreditsList");
+    const endedWrap = $("endedCreditsWrap");
+
+    let contentH = 22; // 12px top + 10px bottom padding
+    const noticeEl = $("creditsNoticeBanner");
+    if (noticeEl && noticeEl.classList.contains("visible")) {
+      contentH += noticeEl.offsetHeight + 8;
+    }
+    contentH += activeList.offsetHeight;
+    if (getComputedStyle(endedWrap).display !== "none") {
+      contentH += 8 + endedWrap.offsetHeight;
+    }
+    const rawTotal = hdr.offsetHeight + contentH + ftr.offsetHeight + 2;
+    const maxCardH = 560;
+    body.classList.toggle("scrollable", rawTotal > maxCardH);
+    return Math.max(220, Math.min(maxCardH, rawTotal)) + SHADOW_PAD * 2;
+  }
+
+  async function openCredits(immediate = false) {
+    hideTooltip();
+    renderCreditsView(currentState);
+    const bridge = api();
+    if (!immediate && bridge) {
+      $("appShell").classList.add("is-switching");
+      currentView = "credits";
+      $("appShell").classList.remove("is-settings");
+      $("appShell").classList.add("is-credits");
+      $("mainView").classList.remove("active");
+      $("settingsView").classList.remove("active");
+      $("creditsView").classList.add("active");
+      const targetH = measureCreditsHeight();
+      await bridge.transition_view("credits", CREDITS_WIDTH, targetH, false);
+      finishViewReveal();
+      return;
+    }
+    currentView = "credits";
+    $("appShell").classList.remove("is-settings");
+    $("appShell").classList.add("is-credits");
+    $("mainView").classList.remove("active");
+    $("settingsView").classList.remove("active");
+    $("creditsView").classList.add("active");
+  }
+
+  async function closeCredits(immediate = false) {
+    hideTooltip();
+    const bridge = api();
+    const targetH = isCompact ? (86 + SHADOW_PAD * 2) : lastMainHeight;
+    if (!immediate && bridge) {
+      $("appShell").classList.add("is-switching");
+      await bridge.transition_view("main", MAIN_WIDTH, targetH, false);
+      currentView = "main";
+      $("appShell").classList.remove("is-credits");
+      $("creditsView").classList.remove("active");
+      $("mainView").classList.add("active");
+      finishViewReveal();
+      syncWindowSize();
+      return;
+    }
+    currentView = "main";
+    $("appShell").classList.remove("is-credits");
+    $("creditsView").classList.remove("active");
+    $("mainView").classList.add("active");
+  }
+
+  async function openSettings(immediate = false) {
+    hideTooltip();
+    const bridge = api();
+    if (!immediate && bridge && bridge.open_settings) {
+      bridge.open_settings();
+      return;
+    }
+    if (currentView === "main" && !isCompact && window.innerWidth <= MAIN_WIDTH + 4) {
+      lastMainHeight = measureMainHeight();
+    }
+    populateSettingsForm(currentState);
+    if (!immediate && bridge) {
+      $("appShell").classList.add("is-switching");
+      await bridge.transition_view("settings", SETTINGS_WIDTH, SETTINGS_HEIGHT, true);
+      currentView = "settings";
+      $("appShell").classList.remove("is-credits");
+      $("appShell").classList.add("is-settings");
+      $("mainView").classList.remove("active");
+      $("creditsView").classList.remove("active");
+      $("settingsView").classList.add("active");
+      finishViewReveal();
+      return;
+    }
+    currentView = "settings";
+    $("appShell").classList.remove("is-credits");
+    $("appShell").classList.add("is-settings");
+    $("mainView").classList.remove("active");
+    $("creditsView").classList.remove("active");
+    $("settingsView").classList.add("active");
+  }
+
+  async function closeSettings(restoreOpacity = true, immediate = false) {
+    hideTooltip();
+    const bridge = api();
+    if (isSettingsWindow && !immediate && bridge && bridge.close_settings) {
+      bridge.close_settings(Boolean(restoreOpacity));
+      return;
+    }
+    const targetH = isCompact ? (86 + SHADOW_PAD * 2) : lastMainHeight;
+    if (!immediate && bridge) {
+      $("appShell").classList.add("is-switching");
+      if (restoreOpacity && currentState && currentState.config && currentState.config.window) {
+        bridge.set_opacity(Number(currentState.config.window.opacity ?? 1.0));
+      }
+      await bridge.transition_view("main", MAIN_WIDTH, targetH, false);
+      currentView = "main";
+      $("appShell").classList.remove("is-settings");
+      $("settingsView").classList.remove("active");
+      $("mainView").classList.add("active");
+      finishViewReveal();
+      syncWindowSize();
+      return;
+    }
+    currentView = "main";
+    $("appShell").classList.remove("is-settings");
+    $("settingsView").classList.remove("active");
+    $("mainView").classList.add("active");
+  }
+
+  // Tooltip controller
+  function hideTooltip() {
+    clearTimeout(tipTimer);
+    tipTimer = null;
+    activeTipTarget = null;
+    $("tooltip").classList.remove("visible");
+  }
+
+  function showTooltip(el) {
+    const text = el.dataset.tip;
+    if (!text) return;
+    const tip = $("tooltip");
+    tip.textContent = text;
+    tip.classList.add("visible");
+    const r = el.getBoundingClientRect();
+    const tw = tip.offsetWidth;
+    const th = tip.offsetHeight;
+    let x = r.left + (r.width - tw) / 2;
+    x = Math.max(6, Math.min(x, window.innerWidth - tw - 6));
+    let y = r.bottom + 6;
+    if (y + th > window.innerHeight - 6) {
+      y = Math.max(6, r.top - th - 6);
+    }
+    tip.style.left = x + "px";
+    tip.style.top = y + "px";
+  }
+
+  document.addEventListener("mouseover", (e) => {
+    const target = e.target.closest("[data-tip]");
+    if (!target || target === activeTipTarget) return;
+    hideTooltip();
+    activeTipTarget = target;
+    tipTimer = setTimeout(() => showTooltip(target), 280);
+  });
+  document.addEventListener("mouseout", (e) => {
+    if (!activeTipTarget) return;
+    if (!e.relatedTarget || !activeTipTarget.contains(e.relatedTarget)) {
+      hideTooltip();
+    }
+  });
+  document.addEventListener("mousedown", () => hideTooltip());
+
+  // Suppress Chromium's default right-click menu on non-input elements
+  document.addEventListener("contextmenu", (e) => {
+    const tag = (e.target && e.target.tagName) || "";
+    if (tag !== "INPUT" && tag !== "TEXTAREA") {
+      e.preventDefault();
+    }
+  });
+
+  // Toolbar button bindings
+  $("btnLockBadge").addEventListener("mousedown", (e) => e.stopPropagation());
+  $("btnLockBadge").addEventListener("click", (e) => {
+    e.stopPropagation();
+    api() && api().toggle_locked(false);
+  });
+  $("btnRefresh").addEventListener("click", () => api() && api().refresh_all());
+  $("btnPin").addEventListener("click", () => api() && api().toggle_topmost());
+  $("btnCompact").addEventListener("click", () => api() && api().toggle_compact(!isCompact));
+  $("btnSettings").addEventListener("click", () => openSettings());
+  $("btnHide").addEventListener("click", () => api() && api().hide_to_tray());
+  $("btnClose").addEventListener("click", () => api() && api().quit_app());
+  $("btnConsole").addEventListener("click", () => api() && api().open_console("billing"));
+  $("errorBanner").addEventListener("click", () => openSettings());
+  $("btnOpenCredits").addEventListener("click", () => openCredits());
+
+  // Credits view bindings
+  $("btnCreditsBack").addEventListener("click", () => closeCredits());
+  $("btnToggleEnded").addEventListener("click", () => {
+    endedCreditsOpen = !endedCreditsOpen;
+    $("btnToggleEnded").classList.toggle("open", endedCreditsOpen);
+    $("endedCreditsList").classList.toggle("open", endedCreditsOpen);
+    const bridge = api();
+    if (bridge) {
+      bridge.resize_window(CREDITS_WIDTH, measureCreditsHeight(), false);
+    }
+  });
+  $("btnCreditsConsole").addEventListener("click", () => api() && api().open_console("credits"));
+  $("creditsNoticeBanner").addEventListener("click", () => api() && api().open_console("credits"));
+  function showCreditsToast(msg) {
+    if (!msg) return;
+    if (syncToastTimer) clearTimeout(syncToastTimer);
+    $("btnCreditsConsole").textContent = msg;
+    syncToastTimer = setTimeout(() => {
+      syncToastTimer = null;
+      resetCreditsFooterLink();
+    }, 4000);
+  }
+  $("btnImportCsv").addEventListener("click", async () => {
+    const b = api();
+    if (!b) return;
+    const res = await b.import_credits_csv();
+    if (res && !res.cancelled && res.message) {
+      showCreditsToast(res.message);
+      if (currentView === "credits") {
+        requestAnimationFrame(() => b.resize_window(CREDITS_WIDTH, measureCreditsHeight(), false));
+      }
+    }
+  });
+  const creditsViewEl = $("creditsView");
+  creditsViewEl.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    creditsViewEl.classList.add("is-drop-target");
+  });
+  creditsViewEl.addEventListener("dragleave", (e) => {
+    if (!creditsViewEl.contains(e.relatedTarget)) {
+      creditsViewEl.classList.remove("is-drop-target");
+    }
+  });
+  creditsViewEl.addEventListener("drop", (e) => {
+    e.preventDefault();
+    creditsViewEl.classList.remove("is-drop-target");
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const b = api();
+      if (!b || !b.import_credits_text) return;
+      const res = await b.import_credits_text(String(reader.result || ""), file.name || "CSV");
+      if (res && res.message) {
+        showCreditsToast(res.message);
+        if (currentView === "credits") {
+          requestAnimationFrame(() => b.resize_window(CREDITS_WIDTH, measureCreditsHeight(), false));
+        }
+      }
+    };
+    reader.readAsText(file);
+  });
+  document.addEventListener("paste", async (e) => {
+    if (currentView !== "credits") return;
+    const tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    const text = (e.clipboardData && e.clipboardData.getData("text/plain")) || "";
+    if (!text.trim()) return;
+    const b = api();
+    if (!b || !b.import_credits_text) return;
+    const res = await b.import_credits_text(text, t("paste_source"));
+    if (res && res.message) {
+      showCreditsToast(res.message);
+      if (currentView === "credits") {
+        requestAnimationFrame(() => b.resize_window(CREDITS_WIDTH, measureCreditsHeight(), false));
+      }
+    }
+  });
+  let pendingDelId = null;
+  let pendingDelTimer = null;
+
+  function resetCreditsFooterLink() {
+    const el = $("btnCreditsConsole");
+    el.textContent = "";
+    el.appendChild(document.createTextNode(t("footer_get_csv") + " "));
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.6");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", "M4.5 11.5l7-7M6 4.5h5.5V10");
+    svg.appendChild(p);
+    el.appendChild(svg);
+  }
+
+  $("creditsBody").addEventListener("click", async (e) => {
+    const restoreBtn = e.target.closest("[data-restore-id]");
+    if (restoreBtn) {
+      const b = api();
+      if (!b) return;
+      await b.restore_credit(restoreBtn.dataset.restoreId);
+      resetCreditsFooterLink();
+      if (currentView === "credits") {
+        requestAnimationFrame(() => b.resize_window(CREDITS_WIDTH, measureCreditsHeight(), false));
+      }
+      return;
+    }
+    const delBtn = e.target.closest("[data-del-id]");
+    if (!delBtn) return;
+    const cid = delBtn.dataset.delId;
+    const isActive = delBtn.dataset.isActive === "1";
+    if (!isActive && pendingDelId !== cid) {
+      if (pendingDelTimer) clearTimeout(pendingDelTimer);
+      document.querySelectorAll(".credit-del-btn.confirming").forEach((b) => {
+        b.classList.remove("confirming");
+        b.textContent = "";
+        b.appendChild(makeDelSvg());
+      });
+      document.querySelectorAll(".has-confirming").forEach((el) => el.classList.remove("has-confirming"));
+      pendingDelId = cid;
+      delBtn.classList.add("confirming");
+      delBtn.textContent = t("confirm_del");
+      const parentCard = delBtn.closest(".ended-card, .credit-card");
+      if (parentCard) parentCard.classList.add("has-confirming");
+      pendingDelTimer = setTimeout(() => {
+        pendingDelId = null;
+        if (parentCard) parentCard.classList.remove("has-confirming");
+        if (delBtn.isConnected) {
+          delBtn.classList.remove("confirming");
+          delBtn.textContent = "";
+          delBtn.appendChild(makeDelSvg());
+        }
+      }, 3000);
+      return;
+    }
+    if (pendingDelTimer) clearTimeout(pendingDelTimer);
+    pendingDelId = null;
+    document.querySelectorAll(".has-confirming").forEach((el) => el.classList.remove("has-confirming"));
+    const b = api();
+    if (!b) return;
+    const res = await b.delete_credit(cid);
+    if (res && res.action === "archived") {
+      endedCreditsOpen = true;
+      $("btnToggleEnded").classList.add("open");
+      $("endedCreditsList").classList.add("open");
+    }
+    resetCreditsFooterLink();
+    if (currentView === "credits") {
+      requestAnimationFrame(() => b.resize_window(CREDITS_WIDTH, measureCreditsHeight(), false));
+    }
+  });
+
+  // Settings bindings
+  $("btnSettingsBack").addEventListener("click", () => closeSettings(true));
+  $("btnSettingsClose").addEventListener("click", () => closeSettings(true));
+  $("btnCancelSettings").addEventListener("click", () => closeSettings(true));
+
+  document.querySelectorAll(".seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.dataset.tab;
+      document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      $("tabGcp").classList.toggle("active", tab === "gcp");
+      $("tabGeneral").classList.toggle("active", tab === "general");
+    });
+  });
+
+  document.querySelectorAll(".lang-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nextLang = btn.dataset.lang === "en" ? "en" : "ko";
+      if (nextLang === currentLang) return;
+      applyLanguage(nextLang);
+      const b = api();
+      if (b && b.set_language) b.set_language(nextLang);
+    });
+  });
+
+  $("inOpacity").addEventListener("input", (e) => {
+    const val = Number(e.target.value);
+    $("opacityVal").textContent = val + "%";
+    if (api()) api().set_opacity(val / 100);
+  });
+
+  $("inLocked").addEventListener("change", (e) => {
+    const b = api();
+    if (b) b.toggle_locked(Boolean(e.target.checked));
+  });
+
+  $("inTaskbarMode").addEventListener("change", (e) => {
+    const b = api();
+    if (b) b.toggle_taskbar_mode(Boolean(e.target.checked));
+  });
+
+  $("inWatchDownloads").addEventListener("change", (e) => {
+    const b = api();
+    if (b) b.toggle_watch_downloads(Boolean(e.target.checked));
+  });
+
+  $("inStartup").addEventListener("change", async (e) => {
+    const b = api();
+    if (!b) return;
+    const res = await b.toggle_startup(Boolean(e.target.checked));
+    const msg = $("startupMsg");
+    msg.textContent = (res && res.message) || "";
+    msg.className = "startup-msg " + ((res && res.ok) ? "ok" : "err");
+    if (res && !res.ok) e.target.checked = Boolean(res.enabled);
+  });
+
+  $("btnBrowse").addEventListener("click", async () => {
+    const b = api();
+    if (!b) return;
+    const path = await b.browse_service_account();
+    if (path) $("inSaPath").value = path;
+  });
+
+  $("btnTestConn").addEventListener("click", async () => {
+    const b = api();
+    if (!b) return;
+    const btn = $("btnTestConn");
+    const out = $("testOutput");
+    btn.disabled = true;
+    btn.textContent = t("btn_testing");
+    out.className = "test-output";
+    out.textContent = t("testing_msg");
+    try {
+      const res = await b.test_gcp_connection(collectSettingsForm());
+      out.textContent = res.summary || t("test_empty");
+      out.className = "test-output " + (res.all_ok ? "ok" : "warn");
+    } catch (err) {
+      out.textContent = t("test_err_prefix") + err;
+      out.className = "test-output warn";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = t("btn_test_conn");
+    }
+  });
+
+  $("btnSaveSettings").addEventListener("click", async () => {
+    const draft = collectSettingsForm();
+    const b = api();
+    if (isSettingsWindow && b) {
+      hideTooltip();
+      b.save_settings(draft);
+      return;
+    }
+    await closeSettings(false, false);
+    if (b) b.save_settings(draft);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && (isSettingsWindow || currentView === "settings")) {
+      closeSettings(true);
+    }
+  });
+
+  // Global hooks called from Python
+  window.__onState = (payload) => renderState(payload);
+  window.__openSettings = () => openSettings();
+  window.__initSettingsWindow = () => {
+    isSettingsWindow = true;
+    currentView = "settings";
+    $("appShell").classList.remove("is-credits", "is-compact", "is-switching");
+    $("appShell").classList.add("is-settings", "is-settings-window");
+    $("mainView").classList.remove("active");
+    $("creditsView").classList.remove("active");
+    $("settingsView").classList.add("active");
+  };
+  window.__populateSettings = (payload) => {
+    currentState = payload;
+    populateSettingsForm(payload);
+  };
+  window.__syncLocked = (locked) => {
+    const el = $("inLocked");
+    if (el) el.checked = Boolean(locked);
+  };
+  window.__setLanguage = (lang) => applyLanguage(lang);
+  window.__smokeCheck = (requireLocalFonts = false) => {
+    renderState(currentState || {
+      is_demo: true,
+      has_error: false,
+      is_refreshing: false,
+      monitoring_enabled: true,
+      credit_name: "Google Developer Program Monthly",
+      expiry_text: "~27.12.18",
+      remaining_text: "₩10,947",
+      original_text: "₩13,436",
+      remaining_pct: 81.5,
+      remaining_level: "",
+      month_net_text: "₩0 / ₩1,000",
+      today_bq_text: "₩0",
+      tok_in_text: "547.6K",
+      tok_out_text: "70.4K",
+      tok_cache_text: "0",
+      vertex_today_cost_text: "~₩978",
+      vertex_1h_cost_text: "~₩202",
+      top_model_name: "gemini-3.8-flash",
+      top_model_meta: "547.6K/70.4K · ~₩978",
+      top_model_tooltip: "gemini-3.8-flash",
+      footer_text: "결제 대기 · 토큰 07:30",
+      config: { window: { opacity: 1.0, always_on_top: true, compact_mode: false } },
+    });
+    // Exercise compact toggle
+    isCompact = true;
+    $("appShell").classList.add("is-compact");
+    isCompact = false;
+    $("appShell").classList.remove("is-compact");
+    // Exercise credits view open/close (immediate for sync smoke check)
+    openCredits(true);
+    const creditsOpened = $("creditsView").classList.contains("active");
+    closeCredits(true);
+    const creditsClosed = $("mainView").classList.contains("active");
+    // Verify context menu removed
+    if ($("contextMenu") !== null) {
+      return "FAIL_CONTEXT_MENU_STILL_EXISTS";
+    }
+    // Exercise locked toggle ON/OFF across drag regions and lock badge
+    const baseState = currentState || {};
+    renderState({ ...baseState, window: { ...(baseState.window || {}), locked: true } });
+    const lockedOk = (
+      !$("dragZone").classList.contains("pywebview-drag-region") &&
+      !$("compactStrip").classList.contains("pywebview-drag-region") &&
+      !$("creditsHeader").classList.contains("pywebview-drag-region") &&
+      $("btnLockBadge").classList.contains("visible")
+    );
+    renderState({ ...baseState, window: { ...(baseState.window || {}), locked: false } });
+    const unlockedOk = (
+      $("dragZone").classList.contains("pywebview-drag-region") &&
+      $("compactStrip").classList.contains("pywebview-drag-region") &&
+      $("creditsHeader").classList.contains("pywebview-drag-region") &&
+      !$("btnLockBadge").classList.contains("visible")
+    );
+    if (!lockedOk || !unlockedOk) {
+      return `FAIL_LOCK_TOGGLE:locked=${lockedOk},unlocked=${unlockedOk}`;
+    }
+    if (getComputedStyle($("appShell")).borderRadius !== "8px") {
+      return `FAIL_RADIUS:${getComputedStyle($("appShell")).borderRadius}`;
+    }
+    // Verify ko <-> en live translation
+    applyLanguage("en");
+    const enOk = ($("headerTitle").textContent === "GCP Credits" && $("btnConsole").textContent.trim() === "Console");
+    applyLanguage("ko");
+    const koOk = ($("headerTitle").textContent === "GCP 크레딧" && $("btnConsole").textContent.trim() === "콘솔");
+    if (!enOk || !koOk) {
+      return `FAIL_I18N:en=${enOk},ko=${koOk}`;
+    }
+    if (requireLocalFonts) {
+      const interLoaded = document.fonts && document.fonts.check('500 13px "Inter Variable"');
+      const monoLoaded = document.fonts && document.fonts.check('500 12px "Berkeley Mono"');
+      if (!interLoaded || !monoLoaded) {
+        return `FAIL_FONTS:inter=${interLoaded},mono=${monoLoaded}`;
+      }
+    }
+    return (creditsOpened && creditsClosed) ? "OK" : "FAIL";
+  };
+
+  window.__smokeCheckSettings = (requireLocalFonts = false) => {
+    window.__initSettingsWindow();
+    const sv = $("settingsView");
+    const opened = sv.classList.contains("active");
+    const sHeader = sv.querySelector(".settings-header");
+    const sBody = sv.querySelector(".settings-body");
+    const sFooter = sv.querySelector(".settings-footer");
+    const measureTab = (tabId) => {
+      $("tabGcp").classList.toggle("active", tabId === "tabGcp");
+      $("tabGeneral").classList.toggle("active", tabId === "tabGeneral");
+      return sHeader.offsetHeight + sBody.scrollHeight + sFooter.offsetHeight + 2;
+    };
+    const gcpH = measureTab("tabGcp");
+    const generalH = measureTab("tabGeneral");
+    applyLanguage("en");
+    const gcpEnH = measureTab("tabGcp");
+    const generalEnH = measureTab("tabGeneral");
+    applyLanguage("ko");
+    // Restore gcp tab active
+    $("tabGcp").classList.add("active");
+    $("tabGeneral").classList.remove("active");
+    document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === "gcp"));
+    if (Math.max(gcpH, generalH, gcpEnH, generalEnH) > SETTINGS_CARD_HEIGHT) {
+      return `FAIL_SETTINGS_OVERFLOW:ko=${gcpH}/${generalH},en=${gcpEnH}/${generalEnH},max=${SETTINGS_CARD_HEIGHT}`;
+    }
+    if (requireLocalFonts) {
+      const interLoaded = document.fonts && document.fonts.check('500 13px "Inter Variable"');
+      const monoLoaded = document.fonts && document.fonts.check('500 12px "Berkeley Mono"');
+      if (!interLoaded || !monoLoaded) {
+        return `FAIL_FONTS:inter=${interLoaded},mono=${monoLoaded}`;
+      }
+    }
+    return opened ? "OK" : "FAIL";
+  };
+
+  async function bootstrap() {
+    const b = api();
+    if (!b) return;
+    const role = (b.get_window_role ? await b.get_window_role() : "main");
+    if (role === "settings") {
+      window.__initSettingsWindow();
+      const state = await b.get_state();
+      window.__populateSettings(state);
+      return;
+    }
+    const state = await b.get_state();
+    renderState(state);
+    requestAnimationFrame(() => syncWindowSize());
+  }
+
+  window.addEventListener("pywebviewready", bootstrap);
+  if (api()) bootstrap();
+})();
+</script>
+</body>
+</html>

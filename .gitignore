@@ -1,0 +1,7 @@
+config.json
+*.json
+!config.example.json
+.webview_cache/
+ui/fonts/
+__pycache__/
+*.pyc
