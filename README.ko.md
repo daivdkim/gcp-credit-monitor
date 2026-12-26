@@ -2,7 +2,7 @@
 
 [English](README.md) | **한국어**
 
-[![Version](https://img.shields.io/badge/version-1.1.1-5E6AD2.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.2-5E6AD2.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-4CB782.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D6.svg)](https://www.microsoft.com/windows)
@@ -18,7 +18,16 @@ BigQuery 결제 내보내기로 **Google Cloud(GCP) 크레딧 잔액**을, Cloud
 
 ## 설치 및 시작하기
 
-### 방법 1: 실행 파일(`.exe`) 바로 받기 (일반 사용자 추천 · Python 설치 불필요)
+### 방법 1: 설치 프로그램(`setup.exe`)으로 설치 (일반 사용자 추천)
+
+1. [Releases 페이지](https://github.com/daivdkim/gcp-credit-monitor/releases/latest)에서 **`GCP-Credit-Monitor-v1.1.2-setup.exe`** 를 내려받습니다.
+2. 설치 파일을 더블클릭하면 관리자 권한 없이 현재 사용자 계정의 `%LOCALAPPDATA%\Programs\GCPCreditMonitor` 경로에 설치됩니다(64비트 Windows 10/11 전용).
+   - Windows SmartScreen 경고가 뜨면 **`추가 정보` → `실행`** 을 눌러 주세요. (오픈소스 무료 배포 파일이라 코드 서명이 없습니다.)
+   - **시작 메뉴** 바로가기는 기본으로 만들어지며, **바탕화면 바로가기**와 **설치 후 바로 실행**은 선택할 수 있습니다.
+   - 새 버전 설치 파일로 덮어 설치해도 설정과 데이터는 그대로 유지됩니다.
+   - 삭제할 때는 설정(`config.json`)과 캐시 삭제 여부를 물어보며 기본값은 **남기기**입니다. 서비스 계정 키 파일은 어떤 경우에도 삭제하지 않습니다.
+
+### 방법 2: 단일 실행 파일(`.exe`) 바로 받기 (설치 없이 실행 · 포터블 지원)
 
 1. **[최신 GCP-Credit-Monitor.exe 바로 다운로드](https://github.com/daivdkim/gcp-credit-monitor/releases/latest/download/GCP-Credit-Monitor.exe)** (또는 [Releases 페이지](https://github.com/daivdkim/gcp-credit-monitor/releases/latest)에서 받기)
 2. 받은 **`GCP-Credit-Monitor.exe`** 를 더블클릭하면 바로 실행됩니다.
@@ -27,7 +36,7 @@ BigQuery 결제 내보내기로 **Google Cloud(GCP) 크레딧 잔액**을, Cloud
    - 설정 파일(`config.json`)과 캐시는 **`%LOCALAPPDATA%\GCPCreditMonitor`** 에 자동 저장됩니다.  
      *(포터블로 쓰고 싶다면 `.exe` 옆에 빈 `config.json` 파일을 두면 그 폴더에 저장됩니다.)*
 
-### 방법 2: Python 소스로 실행 (개발자용 · Python 3.11+)
+### 방법 3: Python 소스로 실행 (개발자용 · Python 3.11+)
 
 ```powershell
 git clone https://github.com/daivdkim/gcp-credit-monitor.git
@@ -51,7 +60,7 @@ pip install -r requirements.txt
 
 ```powershell
 python widget.py --version
-# gcp-credit-monitor 1.1.1
+# gcp-credit-monitor 1.1.2
 ```
 
 ## 초기 설정 (추가 요금 ₩0 · 링크 바로가기)
@@ -110,11 +119,14 @@ python -m unittest discover -s tests -v
 python widget.py --smoke-test
 ```
 
-단독 실행 파일(`.exe`) 직접 빌드:
+단독 실행 파일(`.exe`) 및 Inno Setup 6 설치 파일 직접 빌드:
 
 ```powershell
 .\build_exe.ps1
 # 출력: dist\GCP-Credit-Monitor.exe
+
+.\scripts\package-installer.ps1
+# 출력: dist\GCP-Credit-Monitor-vX.Y.Z-setup.exe
 ```
 
 ### 파일 구성
@@ -128,6 +140,7 @@ python widget.py --smoke-test
 | `tray.py` / `icons.py` | 오리지널 인디고 클라우드 배지 아이콘 렌더링(순수 Pillow) 및 다국어 `pystray` 트레이 메뉴 |
 | `config.py` / `startup.py` | 설정 검증·경로 해석(소스/`.exe` 겸용), 원자적 저장, Windows 시작프로그램 등록, 중복 실행 방지 뮤텍스 |
 | `GCP-Credit-Monitor.spec` / `build_exe.ps1` | PyInstaller 단일 `.exe` 패키징 설정 및 빌드 스크립트 |
+| `installer/GCPCreditMonitor.iss` / `scripts/package-installer.ps1` | Inno Setup 6 설치 스크립트 및 패키징 스크립트(SHA-256·파일 목록 점검) |
 | `version.py` | `__version__` 단일 버전 소스 |
 
 ## 주요 기능

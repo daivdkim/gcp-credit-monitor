@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-26
+
+### Added
+- **Windows Installer (`setup.exe`)**: added Inno Setup 6 installer (`installer/GCPCreditMonitor.iss`) and packaging script (`scripts/package-installer.ps1`) with per-user fixed path (`%LOCALAPPDATA%\Programs\GCPCreditMonitor`, no admin prompt, 64-bit Windows 10+), bilingual EN/KO UI, branded Indigo Cloud wizard graphics, running-instance mutex guard, safe startup-entry update prompt, upgrade settings preservation, and safe uninstall prompt (defaults to Keep; never deletes service account key files).
+- **PE Version Metadata & In-App Version Display**: embedded `VSVersionInfo` (`FileVersion`, `ProductVersion`, `ProductName`) from `version.py` into `GCP-Credit-Monitor.exe` and added subtle version labels in the Settings footer and system tray menu header.
+
+### Changed
+- **Installation Docs**: updated `README.md` and `README.ko.md` to list `setup.exe` first, standalone `GCP-Credit-Monitor.exe` second (preserving `releases/latest/download/GCP-Credit-Monitor.exe`), and Python source third, including SmartScreen notes.
+
 ## [1.1.1] - 2026-12-26
 
 ### Changed

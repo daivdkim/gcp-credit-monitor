@@ -2,7 +2,7 @@
 
 **English** | [한국어](README.ko.md)
 
-[![Version](https://img.shields.io/badge/version-1.1.1-5E6AD2.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.2-5E6AD2.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-4CB782.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D6.svg)](https://www.microsoft.com/windows)
@@ -18,7 +18,16 @@ A lightweight Windows desktop widget for tracking **Google Cloud (GCP) credit ba
 
 ## Installing / Getting Started
 
-### Option 1: Download Standalone `.exe` (Recommended · No Python Needed)
+### Option 1: Windows Installer (`setup.exe` · Recommended)
+
+1. Download **`GCP-Credit-Monitor-v1.1.2-setup.exe`** from the [Releases page](https://github.com/daivdkim/gcp-credit-monitor/releases/latest).
+2. Double-click the installer to install for your user account (no administrator rights required, fixed location `%LOCALAPPDATA%\Programs\GCPCreditMonitor`, 64-bit Windows 10/11).
+   - If Windows SmartScreen appears, click **`More info` → `Run anyway`** (this unsigned open-source build is compiled directly from this repository).
+   - Creates a **Start Menu** shortcut by default, with optional **Desktop** shortcut and **Launch on finish** checkboxes.
+   - Upgrading by running a newer installer preserves your settings and data.
+   - Uninstalling asks whether to remove `config.json` and cache (default: **Keep**) and never deletes service account key files.
+
+### Option 2: Standalone `.exe` (No Installer · Portable-Friendly)
 
 1. **[Download latest GCP-Credit-Monitor.exe](https://github.com/daivdkim/gcp-credit-monitor/releases/latest/download/GCP-Credit-Monitor.exe)** (or visit the [Releases page](https://github.com/daivdkim/gcp-credit-monitor/releases/latest)).
 2. Double-click **`GCP-Credit-Monitor.exe`** to launch.
@@ -27,7 +36,7 @@ A lightweight Windows desktop widget for tracking **Google Cloud (GCP) credit ba
    - Settings (`config.json`) and WebView cache are stored in **`%LOCALAPPDATA%\GCPCreditMonitor`**.  
      *(For portable mode, place a `config.json` file next to the `.exe` and data will stay in that folder.)*
 
-### Option 2: Run from Source (Developers · Python 3.11+)
+### Option 3: Run from Source (Developers · Python 3.11+)
 
 ```powershell
 git clone https://github.com/daivdkim/gcp-credit-monitor.git
@@ -51,7 +60,7 @@ Check installed version:
 
 ```powershell
 python widget.py --version
-# gcp-credit-monitor 1.1.1
+# gcp-credit-monitor 1.1.2
 ```
 
 ## Initial Configuration (Free Tier · Direct Links)
@@ -110,11 +119,14 @@ python -m unittest discover -s tests -v
 python widget.py --smoke-test
 ```
 
-Build the standalone Windows executable locally:
+Build the standalone Windows executable and Inno Setup 6 installer locally:
 
 ```powershell
 .\build_exe.ps1
 # Output: dist\GCP-Credit-Monitor.exe
+
+.\scripts\package-installer.ps1
+# Output: dist\GCP-Credit-Monitor-vX.Y.Z-setup.exe
 ```
 
 ### Architecture Overview
@@ -128,6 +140,7 @@ Build the standalone Windows executable locally:
 | `tray.py` / `icons.py` | Original Indigo Cloud Badge icon renderer (pure Pillow) and dynamic bilingual `pystray` tray menu |
 | `config.py` / `startup.py` | Config validation/path resolution (source & `.exe`), atomic writes, Windows startup registration, single-instance mutex |
 | `GCP-Credit-Monitor.spec` / `build_exe.ps1` | PyInstaller single-file `.exe` spec and build script |
+| `installer/GCPCreditMonitor.iss` / `scripts/package-installer.ps1` | Inno Setup 6 installer script and packaging script (SHA-256 + file audit) |
 | `version.py` | Single source of truth for `__version__` |
 
 ## Features
