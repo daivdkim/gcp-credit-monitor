@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
+### Added
+- **Update Notifications (GitHub Releases)**: added lightweight release checker (`updater.py`) checking `releases/latest` at startup (4s delay) and every 24h — ignores drafts, prereleases, and offline errors, validates official repository URLs, and never auto-installs.
+- **Main Widget Banner & Settings Toggle**: added a slim 1-line top update banner (`Download ↗` / `×` dismiss), Settings footer update link, and `Settings → General → Check for updates` toggle (`SETTINGS_CARD_HEIGHT` bumped to `626px` to fit cleanly in EN/KO).
+- **Tray & Taskbar Integration**: added a 1-time native Windows notification via `pystray`, a subtle orange notification dot on the taskbar strip icon (0px layout change), a tooltip update line, and dynamic `Download Update (vX.Y.Z) ↗` entries in both the system tray and taskbar strip right-click menus.
+
+### Changed
+- **Isolated Smoke Test Storage**: `widget.py --smoke-test` now uses a temporary WebView2 storage directory cleaned up on exit, allowing smoke tests to run safely alongside an active widget.
+
 ## [1.1.2] - 2026-12-26
 
 ### Added

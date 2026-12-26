@@ -9,6 +9,7 @@ import json
 import re
 import shutil
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
@@ -54,6 +55,12 @@ from gcp_client import (
 from startup import acquire_single_instance_mutex, is_startup_enabled, set_startup_enabled
 from taskbar_band import TASKBAR_AVAILABLE, TaskbarBandController
 from tray import TRAY_AVAILABLE, TrayController
+from updater import (
+    GITHUB_RELEASES_URL,
+    UPDATE_CHECK_INTERVAL_SECONDS,
+    fetch_latest_release,
+    sanitize_release_url,
+)
 from version import __version__
 
 UI_INDEX_PATH = BUNDLE_DIR / "ui" / "index.html"
@@ -91,7 +98,7 @@ MAIN_WIDTH = 384 + SHADOW_PAD * 2
 INITIAL_HEIGHT = 406 + SHADOW_PAD * 2
 COMPACT_HEIGHT = 86 + SHADOW_PAD * 2
 SETTINGS_WIDTH = 468 + SHADOW_PAD * 2
-SETTINGS_HEIGHT = 592 + SHADOW_PAD * 2
+SETTINGS_HEIGHT = 626 + SHADOW_PAD * 2
 
 
 def format_krw(amount: float, symbol: str = "₩") -> str:
@@ -390,6 +397,7 @@ def build_state_payload(
     mon_in_flight: bool = False,
     startup_enabled: bool = False,
     csv_sync_notice: str = "",
+    update_info: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Pure serializer converting backend snapshots + config into the UI state dict."""
     lang = "en" if str(config.get("language") or "ko").strip().lower() == "en" else "ko"
@@ -482,6 +490,14 @@ def build_state_payload(
         resolved_watch_dir.exists() and resolved_watch_dir.is_dir()
     )
 
+    uc_cfg = config.get("update_check") or {}
+    update_enabled = bool(uc_cfg.get("enabled", True))
+    raw_update_ver = str((update_info or {}).get("version") or "").strip().lstrip("vV")
+    has_update = bool(update_enabled and update_info and update_info.get("has_update") and raw_update_ver)
+    dismissed_ver = str(uc_cfg.get("dismissed_version") or "").strip().lstrip("vV")
+    update_dismissed = bool(has_update and raw_update_ver == dismissed_ver)
+    update_url = sanitize_release_url(str((update_info or {}).get("url") or GITHUB_RELEASES_URL))
+
     return {
         "language": lang,
         "currency_code": cur_code,
@@ -504,6 +520,15 @@ def build_state_payload(
         "renewal_reminder": renewal_reminder,
         "credits_alert": credits_alert,
         "version": __version__,
+        "update": {
+            "enabled": update_enabled,
+            "available": has_update,
+            "version": raw_update_ver if has_update else "",
+            "url": update_url,
+            "dismissed": update_dismissed,
+        },
+        "update_version": raw_update_ver if has_update else "",
+        "update_dot": bool(has_update and not update_dismissed),
         "csv_sync_notice": str(csv_sync_notice or ""),
         "default_watch_dir": str(Path.home() / "Downloads"),
         "watch_dir_missing": watch_dir_missing,
@@ -715,6 +740,15 @@ class WidgetApi:
     def open_console(self, page: str = "billing") -> None:
         self._app.open_console(str(page or "billing"))
 
+    def open_update_url(self) -> None:
+        self._app.open_update_url()
+
+    def dismiss_update(self, version: str) -> dict[str, Any]:
+        return self._app.dismiss_update(str(version or ""))
+
+    def toggle_update_check(self, enabled: bool) -> dict[str, Any]:
+        return self._app.toggle_update_check(bool(enabled))
+
     def hide_to_tray(self) -> None:
         self._app.hide_to_tray()
 
@@ -773,6 +807,9 @@ class GcpCreditWebViewApp:
         self._closing = False
         self._next_bq_at = 0.0
         self._next_mon_at = 0.0
+        self._next_update_at = 0.0
+        self._update_info: dict[str, Any] | None = None
+        self._update_in_flight = False
         self._smoke_exit_code = 0
 
         self._tray: TrayController | None = None
@@ -798,6 +835,7 @@ class GcpCreditWebViewApp:
                 mon_in_flight=self._mon_in_flight,
                 startup_enabled=is_startup_enabled(),
                 csv_sync_notice=self._csv_sync_notice,
+                update_info=self._update_info,
             )
 
     def _push_state(self) -> None:
@@ -826,6 +864,7 @@ class GcpCreditWebViewApp:
                     on_open_console=self.open_console,
                     on_disable_taskbar=lambda: self.toggle_taskbar_mode(False),
                     on_quit=self.quit_app,
+                    on_open_update=self.open_update_url,
                 )
             if not self._taskbar.active:
                 self._taskbar.start(s)
@@ -853,6 +892,7 @@ class GcpCreditWebViewApp:
             tooltip=tooltip,
             lang=lang,
         )
+        self._tray.set_update_version(str(s.get("update_version") or ""))
 
     def _get_auth(self) -> ServiceAccountAuth:
         with self._lock:
@@ -1104,6 +1144,98 @@ class GcpCreditWebViewApp:
         except Exception:
             pass
 
+    def open_update_url(self) -> None:
+        try:
+            with self._lock:
+                raw_url = str((self._update_info or {}).get("url") or GITHUB_RELEASES_URL)
+            webbrowser.open(sanitize_release_url(raw_url))
+        except Exception:
+            pass
+
+    def dismiss_update(self, version: str) -> dict[str, Any]:
+        ver = str(version or "").strip().lstrip("vV")
+        with self._lock:
+            uc = self.app_config.setdefault("update_check", {})
+            if ver:
+                uc["dismissed_version"] = ver
+            if not self.smoke_test:
+                save_config(self.app_config)
+        self._push_state()
+        return {"ok": True, "dismissed_version": ver}
+
+    def toggle_update_check(self, enabled: bool) -> dict[str, Any]:
+        en = bool(enabled)
+        need_check = False
+        with self._lock:
+            uc = self.app_config.setdefault("update_check", {})
+            uc["enabled"] = en
+            if not self.smoke_test:
+                save_config(self.app_config)
+            need_check = en and self._update_info is None
+        self._push_state()
+        if self._settings_open and self._settings_window is not None:
+            try:
+                payload = self.get_state_payload()
+                self._settings_window.evaluate_js(
+                    f"window.__populateSettings && window.__populateSettings({json.dumps(payload, ensure_ascii=False)});"
+                )
+            except Exception:
+                pass
+        if need_check and not self.smoke_test:
+            self._trigger_update_check()
+        return {"ok": True, "enabled": en}
+
+    def _trigger_update_check(self) -> None:
+        if self.smoke_test or self._closing:
+            return
+        with self._lock:
+            uc = self.app_config.get("update_check") or {}
+            if not bool(uc.get("enabled", True)) or self._update_in_flight:
+                return
+            self._update_in_flight = True
+
+        def _worker() -> None:
+            info: dict[str, Any] | None = None
+            should_notify = False
+            notify_ver = ""
+            notify_lang = "en"
+            try:
+                info = fetch_latest_release(__version__)
+                if info is not None and not self._closing:
+                    with self._lock:
+                        self._update_info = info
+                        uc = self.app_config.setdefault("update_check", {})
+                        ver = str(info.get("version") or "").strip().lstrip("vV")
+                        if (
+                            bool(uc.get("enabled", True))
+                            and bool(info.get("has_update"))
+                            and ver
+                            and ver != str(uc.get("notified_version") or "").strip().lstrip("vV")
+                            and ver != str(uc.get("dismissed_version") or "").strip().lstrip("vV")
+                        ):
+                            uc["notified_version"] = ver
+                            save_config(self.app_config)
+                            should_notify = True
+                            notify_ver = ver
+                            notify_lang = str(self.app_config.get("language") or "en")
+            finally:
+                with self._lock:
+                    self._update_in_flight = False
+            if info is not None and not self._closing:
+                payload = self.get_state_payload()
+                self._push_state()
+                if self._settings_open and self._settings_window is not None:
+                    try:
+                        self._settings_window.evaluate_js(
+                            f"window.__populateSettings && window.__populateSettings({json.dumps(payload, ensure_ascii=False)});"
+                        )
+                    except Exception:
+                        pass
+                if should_notify and notify_ver and self._tray is not None:
+                    self._tray.notify_update(notify_ver, lang=notify_lang)
+
+        threading.Thread(target=_worker, name="UpdateCheckThread", daemon=True).start()
+
     def open_settings_from_tray(self) -> None:
         self.open_settings_window()
 
@@ -1300,6 +1432,10 @@ class GcpCreditWebViewApp:
             for ck in ("watch_downloads", "watch_dir", "auto_cleanup"):
                 if ck in draft_cfg["csv_sync"]:
                     cs[ck] = draft_cfg["csv_sync"][ck]
+        if isinstance(draft_cfg.get("update_check"), dict):
+            uc = merged.setdefault("update_check", {})
+            if "enabled" in draft_cfg["update_check"]:
+                uc["enabled"] = bool(draft_cfg["update_check"]["enabled"])
         return validate_and_clamp_config(merged)
 
     def test_gcp_connection(self, draft_cfg: dict[str, Any]) -> dict[str, Any]:
@@ -1665,6 +1801,7 @@ class GcpCreditWebViewApp:
             self.refresh_all()
         self._next_bq_at = now + bq_sec
         self._next_mon_at = now + mon_sec
+        self._next_update_at = now + 4.0
 
         while not self._stop_event.wait(timeout=1.0):
             if self._closing:
@@ -1675,6 +1812,10 @@ class GcpCreditWebViewApp:
                 bq_sec = max(5, int(self.app_config.get("bq_refresh_minutes", 15))) * 60
                 mon_sec = max(60, int(self.app_config.get("monitoring_refresh_seconds", 180)))
                 mon_on = bool(self.app_config.get("monitoring_enabled", True))
+                update_on = bool((self.app_config.get("update_check") or {}).get("enabled", True))
+            if update_on and now >= self._next_update_at:
+                self._next_update_at = now + UPDATE_CHECK_INTERVAL_SECONDS
+                self._trigger_update_check()
             if not sa_path:
                 continue
             if now >= self._next_bq_at:
@@ -1721,6 +1862,7 @@ class GcpCreditWebViewApp:
                 on_open_settings=self.open_settings_from_tray,
                 on_open_console=self.open_console,
                 on_quit=self.quit_app,
+                on_open_update=self.open_update_url,
             )
             is_demo = not bool(str(self.app_config.get("service_account_path") or "").strip())
             self._tray.start(
@@ -1876,18 +2018,28 @@ class GcpCreditWebViewApp:
             else:
                 threading.Thread(target=self._scheduler_loop, daemon=True).start()
 
-        WEBVIEW_STORAGE_PATH.mkdir(parents=True, exist_ok=True)
-        # Clear Chromium HTTP disk cache so local ui/index.html & tokens.css edits always load fresh.
-        shutil.rmtree(WEBVIEW_STORAGE_PATH / "EBWebView" / "Default" / "Cache", ignore_errors=True)
-        webview.start(
-            func=_after_start,
-            gui="edgechromium",
-            http_server=True,
-            storage_path=str(WEBVIEW_STORAGE_PATH),
-            private_mode=False,
-            debug=False,
-            icon=str(APP_ICO_PATH) if APP_ICO_PATH.exists() else None,
-        )
+        if self.smoke_test:
+            smoke_storage = Path(tempfile.mkdtemp(prefix="gcp_smoke_webview_"))
+            storage_dir = smoke_storage
+        else:
+            smoke_storage = None
+            WEBVIEW_STORAGE_PATH.mkdir(parents=True, exist_ok=True)
+            # Clear Chromium HTTP disk cache so local ui/index.html & tokens.css edits always load fresh.
+            shutil.rmtree(WEBVIEW_STORAGE_PATH / "EBWebView" / "Default" / "Cache", ignore_errors=True)
+            storage_dir = WEBVIEW_STORAGE_PATH
+        try:
+            webview.start(
+                func=_after_start,
+                gui="edgechromium",
+                http_server=True,
+                storage_path=str(storage_dir),
+                private_mode=False,
+                debug=False,
+                icon=str(APP_ICO_PATH) if APP_ICO_PATH.exists() else None,
+            )
+        finally:
+            if smoke_storage is not None:
+                shutil.rmtree(smoke_storage, ignore_errors=True)
         return self._smoke_exit_code
 
 

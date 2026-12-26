@@ -85,5 +85,10 @@
     "auto_cleanup": true,
     "last_csv_hash": "",
     "last_synced_at": ""
+  },
+  "update_check": {
+    "enabled": true,
+    "dismissed_version": "",
+    "notified_version": ""
   }
 }

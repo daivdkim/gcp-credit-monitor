@@ -2,7 +2,7 @@
 
 **English** | [한국어](README.ko.md)
 
-[![Version](https://img.shields.io/badge/version-1.1.2-5E6AD2.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.2.0-5E6AD2.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-4CB782.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D6.svg)](https://www.microsoft.com/windows)
@@ -20,7 +20,7 @@ A lightweight Windows desktop widget for tracking **Google Cloud (GCP) credit ba
 
 ### Option 1: Windows Installer (`setup.exe` · Recommended)
 
-1. Download **`GCP-Credit-Monitor-v1.1.2-setup.exe`** from the [Releases page](https://github.com/daivdkim/gcp-credit-monitor/releases/latest).
+1. Download **`GCP-Credit-Monitor-v1.2.0-setup.exe`** from the [Releases page](https://github.com/daivdkim/gcp-credit-monitor/releases/latest).
 2. Double-click the installer to install for your user account (no administrator rights required, fixed location `%LOCALAPPDATA%\Programs\GCPCreditMonitor`, 64-bit Windows 10/11).
    - If Windows SmartScreen appears, click **`More info` → `Run anyway`** (this unsigned open-source build is compiled directly from this repository).
    - Creates a **Start Menu** shortcut by default, with optional **Desktop** shortcut and **Launch on finish** checkboxes.
@@ -60,7 +60,7 @@ Check installed version:
 
 ```powershell
 python widget.py --version
-# gcp-credit-monitor 1.1.2
+# gcp-credit-monitor 1.2.0
 ```
 
 ## Initial Configuration (Free Tier · Direct Links)
@@ -141,6 +141,7 @@ Build the standalone Windows executable and Inno Setup 6 installer locally:
 | `config.py` / `startup.py` | Config validation/path resolution (source & `.exe`), atomic writes, Windows startup registration, single-instance mutex |
 | `GCP-Credit-Monitor.spec` / `build_exe.ps1` | PyInstaller single-file `.exe` spec and build script |
 | `installer/GCPCreditMonitor.iss` / `scripts/package-installer.ps1` | Inno Setup 6 installer script and packaging script (SHA-256 + file audit) |
+| `updater.py` | Lightweight GitHub Releases update checker (offline-safe, URL-allowlisted, never auto-installs) |
 | `version.py` | Single source of truth for `__version__` |
 
 ## Features
@@ -152,6 +153,7 @@ Build the standalone Windows executable and Inno Setup 6 installer locally:
 - **Native Taskbar Strip & System Tray** — Crisp ClearType Windows taskbar strip with hover highlight, tooltip, clean right-click menu, standalone tray Settings popup (keeps hidden main widget hidden), and full-bleed Indigo Cloud Badge tray icon.
 - **Clean Desktop UX** — `8px` DirectComposition rounded corners with soft drop shadow on Windows 10/11, compact bar mode, position lock with clickable padlock badge, always-on-top pin, opacity slider, and instant-closing Settings popup (`~50ms`).
 - **Bilingual UI (`ko` / `en`)** — Starts in English (`$`) on first launch with instant live switching to Korean (`₩`) across all views, taskbar strip, tray menu, and backend messages.
+- **Update Notifications** — Quietly checks GitHub Releases once a day with a slim dismissible banner, Settings footer link, 1-time Windows toast, subtle taskbar dot + tooltip line, and tray/taskbar right-click download shortcut (never auto-installs; toggleable in Settings).
 - **Free-Tier Guardrails** — BigQuery interval clamped to `>= 5 min` (default `15 min`), Monitoring interval `>= 60 s` (default `60 s`), `maximumBytesBilled = 100 MB` per query, date-partitioned scanning (~3% of the 1 TiB monthly free tier).
 
 ## Configuration
@@ -178,6 +180,7 @@ Settings are persisted locally in `config.json` (project folder when running fro
 | `csv_sync.watch_downloads` | `bool` | `true` | Auto-imports GCP Credits CSV from the watch folder |
 | `csv_sync.watch_dir` | `string` | `""` | Custom CSV watch folder path (empty = `~/Downloads`) |
 | `csv_sync.auto_cleanup` | `bool` | `true` | Sends imported CSV files to the Recycle Bin |
+| `update_check.enabled` | `bool` | `true` | Checks GitHub Releases for newer versions (notification only) |
 
 > Optional local fonts (`ui/fonts/InterVariable.woff2`, `ui/fonts/BerkeleyMonoVariable.woff2`) are excluded from the repository and `.exe`; if absent, the widget cleanly falls back to system fonts (`Noto Sans KR`, `Segoe UI`, `Cascadia Mono`).
 

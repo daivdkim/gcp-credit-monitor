@@ -1377,6 +1377,123 @@
     letter-spacing: -0.01em;
     user-select: none;
   }
+  .settings-ver-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .settings-update-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 7px;
+    border: none;
+    border-radius: 5px;
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  }
+  .settings-update-link:hover {
+    background: var(--accent-soft-hover);
+    color: var(--accent-dark);
+  }
+  .settings-update-link.hidden {
+    display: none;
+  }
+
+  /* Slim Top Update Banner (Option A) */
+  .update-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 32px;
+    padding: 0 8px 0 12px;
+    background: #F3F4FC;
+    border-bottom: 1px solid #DFE2F6;
+    flex-shrink: 0;
+  }
+  .update-banner-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .update-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+  .update-banner-text {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--accent-dark);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .update-banner-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+  }
+  .update-dl-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 21px;
+    padding: 0 8px;
+    border: none;
+    border-radius: 5px;
+    background: var(--accent);
+    color: #FFFFFF;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background var(--dur-fast) var(--ease);
+  }
+  .update-dl-btn:hover {
+    background: var(--accent-hover);
+  }
+  .update-dl-btn svg {
+    width: 10px;
+    height: 10px;
+    flex-shrink: 0;
+  }
+  .update-dismiss-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: #6B708A;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  }
+  .update-dismiss-btn:hover {
+    background: rgba(94, 106, 210, 0.14);
+    color: var(--accent-dark);
+  }
+  .update-dismiss-btn svg {
+    width: 11px;
+    height: 11px;
+    display: block;
+  }
   .btn-xs.hidden {
     display: none;
   }
@@ -1752,6 +1869,27 @@
 
     <!-- Full Body -->
     <div class="full-body" id="fullBody">
+      <!-- Slim Update Banner (Option A) -->
+      <div class="update-banner" id="updateBanner" style="display:none;">
+        <div class="update-banner-left">
+          <span class="update-dot"></span>
+          <span class="update-banner-text" id="updateBannerText"></span>
+        </div>
+        <div class="update-banner-right">
+          <button type="button" class="update-dl-btn" id="btnUpdateDownload">
+            <span id="updateDownloadLabel">다운로드</span>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 11L11.5 4.5M6.5 4.5h5v5"/>
+            </svg>
+          </button>
+          <button type="button" class="update-dismiss-btn" id="btnUpdateDismiss" data-tip="이 버전 숨기기" data-i18n-tip="tip_update_dismiss" aria-label="이 버전 숨기기">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 4l8 8M12 4l-8 8"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
       <!-- Credit Section -->
       <section class="section">
         <div class="credit-head">
@@ -2064,6 +2202,13 @@
               <span class="switch-track"></span>
             </label>
           </div>
+          <div class="setting-row inline">
+            <span class="switch-label" data-i18n="lbl_update_check">새 버전 업데이트 알림</span>
+            <label class="switch">
+              <input type="checkbox" id="inUpdateCheck" aria-label="새 버전 업데이트 알림" />
+              <span class="switch-track"></span>
+            </label>
+          </div>
         </div>
         <div class="startup-msg" id="startupMsg"></div>
 
@@ -2103,7 +2248,10 @@
     </div>
 
     <div class="settings-footer" style="justify-content: space-between; align-items: center;">
-      <span class="settings-version" id="settingsVersion"></span>
+      <div class="settings-ver-wrap">
+        <span class="settings-version" id="settingsVersion"></span>
+        <button type="button" class="settings-update-link hidden" id="btnSettingsUpdate"></button>
+      </div>
       <div class="footer-btns">
         <button class="btn" id="btnCancelSettings" data-i18n="btn_cancel">취소</button>
         <button class="btn primary" id="btnSaveSettings" data-i18n="btn_save">저장 & 새로고침</button>
@@ -2122,7 +2270,7 @@
   const MAIN_WIDTH = MAIN_CARD_WIDTH + SHADOW_PAD * 2;
   const CREDITS_WIDTH = MAIN_WIDTH;
   const SETTINGS_CARD_WIDTH = 468;
-  const SETTINGS_CARD_HEIGHT = 592;
+  const SETTINGS_CARD_HEIGHT = 626;
   const SETTINGS_WIDTH = SETTINGS_CARD_WIDTH + SHADOW_PAD * 2;
   const SETTINGS_HEIGHT = SETTINGS_CARD_HEIGHT + SHADOW_PAD * 2;
   const RING_CIRC = 2 * Math.PI * 6.2;
@@ -2222,6 +2370,11 @@
       warn_watch_dir_short: "CSV 감시 폴더를 찾을 수 없습니다.",
       btn_open_settings_short: "설정",
       lbl_startup: "Windows 시작 시 자동 실행",
+      lbl_update_check: "새 버전 업데이트 알림",
+      update_banner_tpl: "새 버전 v{v} 출시",
+      btn_update_download: "다운로드",
+      tip_update_dismiss: "이 버전 숨기기",
+      settings_update_tpl: "새 버전 v{v} ↗",
       sec_console_budget: "콘솔 · 통화 · 예산",
       lbl_console_authuser: "GCP 콘솔 구글 계정 (선택 · 이메일 또는 인덱스)",
       lbl_currency: "통화",
@@ -2313,6 +2466,11 @@
       warn_watch_dir_short: "CSV watch folder not found.",
       btn_open_settings_short: "Settings",
       lbl_startup: "Run at Windows Startup",
+      lbl_update_check: "Check for updates",
+      update_banner_tpl: "v{v} available",
+      btn_update_download: "Download",
+      tip_update_dismiss: "Dismiss this version",
+      settings_update_tpl: "Update v{v} ↗",
       sec_console_budget: "Console · Currency · Budget",
       lbl_console_authuser: "GCP Console Account (optional · email or index)",
       lbl_currency: "Currency",
@@ -2387,6 +2545,15 @@
       }
     }
     if (!syncToastTimer) resetCreditsFooterLink();
+    if (currentState && currentState.update) {
+      const u = currentState.update;
+      const bText = $("updateBannerText");
+      if (bText && u.version) bText.textContent = t("update_banner_tpl", { v: u.version });
+      const bLbl = $("updateDownloadLabel");
+      if (bLbl) bLbl.textContent = t("btn_update_download");
+      const sLink = $("btnSettingsUpdate");
+      if (sLink && u.version) sLink.textContent = t("settings_update_tpl", { v: u.version });
+    }
   }
 
   const $ = (id) => document.getElementById(id);
@@ -2761,6 +2928,24 @@
       errEl.classList.remove("visible");
     }
 
+    // Update banner (Option A)
+    const upd = s.update || {};
+    const showBanner = Boolean(upd.available && !upd.dismissed && upd.version);
+    const bannerEl = $("updateBanner");
+    if (bannerEl) {
+      bannerEl.style.display = showBanner ? "flex" : "none";
+      if (showBanner) {
+        $("updateBannerText").textContent = t("update_banner_tpl", { v: upd.version });
+        $("updateDownloadLabel").textContent = t("btn_update_download");
+      }
+    }
+    const updLinkEl = $("btnSettingsUpdate");
+    if (updLinkEl) {
+      const showUpdLink = Boolean(upd.available && upd.version);
+      updLinkEl.classList.toggle("hidden", !showUpdLink);
+      if (showUpdLink) updLinkEl.textContent = t("settings_update_tpl", { v: upd.version });
+    }
+
     // Footer
     $("footerMeta").textContent = s.footer_text || t("footer_default");
 
@@ -2825,8 +3010,17 @@
     $("inWatchDownloads").checked = Boolean(cs.watch_downloads ?? true);
     const verEl = $("settingsVersion");
     if (verEl) verEl.textContent = (s && s.version) ? ("v" + s.version) : "";
+    const upd = (s && s.update) ? s.update : {};
+    const updLinkEl = $("btnSettingsUpdate");
+    if (updLinkEl) {
+      const showUpdLink = Boolean(upd.available && upd.version);
+      updLinkEl.classList.toggle("hidden", !showUpdLink);
+      if (showUpdLink) updLinkEl.textContent = t("settings_update_tpl", { v: upd.version });
+    }
     syncCsvFolderRow();
     $("inStartup").checked = Boolean(s && s.startup_enabled);
+    const updChk = $("inUpdateCheck");
+    if (updChk) updChk.checked = Boolean((c.update_check || {}).enabled ?? true);
     $("startupMsg").textContent = "";
     $("startupMsg").className = "startup-msg";
     $("testOutput").className = "test-output";
@@ -2858,6 +3052,9 @@
       csv_sync: {
         watch_downloads: $("inWatchDownloads").checked,
         watch_dir: currentWatchDir,
+      },
+      update_check: {
+        enabled: $("inUpdateCheck") ? $("inUpdateCheck").checked : true,
       },
     };
   }
@@ -3059,6 +3256,12 @@
   $("btnHide").addEventListener("click", () => api() && api().hide_to_tray());
   $("btnClose").addEventListener("click", () => api() && api().quit_app());
   $("btnConsole").addEventListener("click", () => api() && api().open_console("billing"));
+  $("btnUpdateDownload").addEventListener("click", () => api() && api().open_update_url && api().open_update_url());
+  $("btnUpdateDismiss").addEventListener("click", () => {
+    const ver = (currentState && currentState.update && currentState.update.version) || "";
+    if (api() && api().dismiss_update && ver) api().dismiss_update(ver);
+  });
+  $("btnSettingsUpdate").addEventListener("click", () => api() && api().open_update_url && api().open_update_url());
   $("errorBanner").addEventListener("click", () => openSettings());
   $("btnOpenCredits").addEventListener("click", () => openCredits());
 
@@ -3304,6 +3507,11 @@
     if (res && !res.ok) e.target.checked = Boolean(res.enabled);
   });
 
+  $("inUpdateCheck").addEventListener("change", (e) => {
+    const b = api();
+    if (b && b.toggle_update_check) b.toggle_update_check(Boolean(e.target.checked));
+  });
+
   $("btnBrowse").addEventListener("click", async () => {
     const b = api();
     if (!b) return;
@@ -3440,6 +3648,15 @@
     const koOk = ($("headerTitle").textContent === "GCP 크레딧" && $("btnConsole").textContent.trim() === "콘솔");
     if (!enOk || !koOk) {
       return `FAIL_I18N:en=${enOk},ko=${koOk}`;
+    }
+    // Verify update banner show/dismiss toggle
+    renderState({ ...baseState, update: { enabled: true, available: true, version: "9.9.9", dismissed: false } });
+    const updShown = $("updateBanner").style.display === "flex" && $("updateBannerText").textContent.includes("9.9.9");
+    renderState({ ...baseState, update: { enabled: true, available: true, version: "9.9.9", dismissed: true } });
+    const updHidden = $("updateBanner").style.display === "none";
+    renderState(baseState);
+    if (!updShown || !updHidden) {
+      return `FAIL_UPDATE_BANNER:shown=${updShown},hidden=${updHidden}`;
     }
     if (requireLocalFonts) {
       const interLoaded = document.fonts && document.fonts.check('500 13px "Inter Variable"');

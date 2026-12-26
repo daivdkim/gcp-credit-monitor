@@ -162,7 +162,24 @@ def build_tooltip_text(state: dict[str, Any]) -> str:
         lines.append(f"Error: {state['error_text']}" if is_en else f"오류: {state['error_text']}")
     elif state.get("footer_text"):
         lines.append(str(state["footer_text"]))
+    update_ver = str(state.get("update_version") or "").strip().lstrip("vV")
+    if update_ver:
+        lines.append(
+            f"↑ Update available: v{update_ver}"
+            if is_en
+            else f"↑ 새 버전 v{update_ver} 출시"
+        )
     return "\n".join(lines)
+
+
+def _draw_update_dot(img: Image.Image, icon_x: int, icon_y: int, icon_size: int, dark: bool) -> None:
+    """Composite a subtle 6px orange notification dot with ring at the icon's top-right corner."""
+    draw = ImageDraw.Draw(img)
+    cx = icon_x + icon_size - 2
+    cy = icon_y + 2
+    ring = (27, 41, 54, 255) if dark else (240, 240, 242, 255)
+    draw.ellipse((cx - 4, cy - 4, cx + 4, cy + 4), fill=ring)
+    draw.ellipse((cx - 3, cy - 3, cx + 3, cy + 3), fill=(242, 153, 74, 255))
 
 
 def render_taskbar_bitmap(
@@ -208,7 +225,10 @@ def render_taskbar_bitmap(
         size=icon_size,
         monochrome_color="#EB5757" if s.get("has_error") else None,
     )
-    img.alpha_composite(gcp_mark, (left_pad, (h - icon_size) // 2))
+    iy = (h - icon_size) // 2
+    img.alpha_composite(gcp_mark, (left_pad, iy))
+    if s.get("update_dot"):
+        _draw_update_dot(img, left_pad, iy, icon_size, dark)
 
     tx = left_pad + icon_size + icon_gap
     primary_color = "#FFFFFF" if dark else "#111113"
@@ -306,6 +326,7 @@ if TASKBAR_AVAILABLE:
     _CMD_CONSOLE = 1004
     _CMD_DISABLE = 1005
     _CMD_QUIT = 1006
+    _CMD_UPDATE = 1007
 
     class _RECT(ctypes.Structure):
         _fields_ = [
@@ -574,6 +595,7 @@ class TaskbarBandController:
         on_open_console: Callable[[], None],
         on_disable_taskbar: Callable[[], None],
         on_quit: Callable[[], None],
+        on_open_update: Callable[[], None] | None = None,
     ) -> None:
         self._on_toggle_visible = on_toggle_visible
         self._on_refresh = on_refresh
@@ -581,6 +603,7 @@ class TaskbarBandController:
         self._on_open_console = on_open_console
         self._on_disable_taskbar = on_disable_taskbar
         self._on_quit = on_quit
+        self._on_open_update = on_open_update
 
         self._lock = threading.Lock()
         self._state: dict[str, Any] = {}
@@ -920,7 +943,10 @@ class TaskbarBandController:
                 size=icon_size,
                 monochrome_color="#EB5757" if state.get("has_error") else None,
             )
-            out.alpha_composite(gcp_mark, (6, (h - icon_size) // 2))
+            iy = (h - icon_size) // 2
+            out.alpha_composite(gcp_mark, (6, iy))
+            if state.get("update_dot"):
+                _draw_update_dot(out, 6, iy, icon_size, dark)
 
             mem_dc = _gdi32.CreateCompatibleDC(screen_dc)
             bmi = _BITMAPINFO()
@@ -971,7 +997,16 @@ class TaskbarBandController:
             return
         with self._lock:
             is_en = str((self._state or {}).get("language") or "ko").strip().lower() == "en"
+            update_ver = str((self._state or {}).get("update_version") or "").strip().lstrip("vV")
         try:
+            if update_ver and self._on_open_update is not None:
+                _u32.AppendMenuW(
+                    menu,
+                    _MF_STRING,
+                    _CMD_UPDATE,
+                    f"Download Update (v{update_ver}) ↗" if is_en else f"새 버전 다운로드 (v{update_ver}) ↗",
+                )
+                _u32.AppendMenuW(menu, _MF_SEPARATOR, 0, None)
             _u32.AppendMenuW(menu, _MF_STRING, _CMD_TOGGLE, "Show / Hide Widget" if is_en else "위젯 보이기/숨기기")
             _u32.AppendMenuW(menu, _MF_STRING, _CMD_REFRESH, "Refresh Now" if is_en else "지금 새로고침")
             _u32.AppendMenuW(menu, _MF_STRING, _CMD_SETTINGS, "Settings" if is_en else "설정")
@@ -995,7 +1030,9 @@ class TaskbarBandController:
                 )
             )
             _u32.PostMessageW(hwnd, _WM_NULL, 0, 0)
-            if cmd == _CMD_TOGGLE:
+            if cmd == _CMD_UPDATE and self._on_open_update is not None:
+                self._dispatch(self._on_open_update)
+            elif cmd == _CMD_TOGGLE:
                 self._dispatch(self._on_toggle_visible)
             elif cmd == _CMD_REFRESH:
                 self._dispatch(self._on_refresh)

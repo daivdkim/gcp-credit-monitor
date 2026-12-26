@@ -208,6 +208,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "last_csv_hash": "",
         "last_synced_at": "",
     },
+    "update_check": {
+        "enabled": True,
+        "dismissed_version": "",
+        "notified_version": "",
+    },
 }
 
 MIN_BQ_REFRESH_MINUTES = 5
@@ -390,6 +395,11 @@ def validate_and_clamp_config(raw: dict[str, Any]) -> dict[str, Any]:
     csv_sync["auto_cleanup"] = bool(csv_sync.get("auto_cleanup", True))
     csv_sync["last_csv_hash"] = str(csv_sync.get("last_csv_hash") or "").strip()
     csv_sync["last_synced_at"] = str(csv_sync.get("last_synced_at") or "").strip()
+
+    update_check = cfg.setdefault("update_check", {})
+    update_check["enabled"] = bool(update_check.get("enabled", True))
+    update_check["dismissed_version"] = str(update_check.get("dismissed_version") or "").strip().lstrip("vV")
+    update_check["notified_version"] = str(update_check.get("notified_version") or "").strip().lstrip("vV")
 
     return cfg
 

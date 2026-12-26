@@ -55,6 +55,7 @@ class TrayController:
         on_open_settings: Callable[[], None],
         on_open_console: Callable[[], None],
         on_quit: Callable[[], None],
+        on_open_update: Callable[[], None] | None = None,
     ) -> None:
         self._dispatch = ui_dispatch
         self._on_toggle_visible = on_toggle_visible
@@ -63,8 +64,10 @@ class TrayController:
         self._on_open_settings = on_open_settings
         self._on_open_console = on_open_console
         self._on_quit = on_quit
+        self._on_open_update = on_open_update
         self._icon = None
         self._lang = "ko"
+        self._update_version = ""
 
     def set_language(self, lang: str) -> None:
         self._lang = "en" if str(lang or "ko").strip().lower() == "en" else "ko"
@@ -83,6 +86,14 @@ class TrayController:
 
         menu = pystray.Menu(
             pystray.MenuItem(f"GCP Credit Monitor v{__version__}", None, enabled=False),
+            pystray.MenuItem(
+                lambda _item: self._lbl(
+                    f"새 버전 다운로드 (v{self._update_version}) ↗",
+                    f"Download Update (v{self._update_version}) ↗",
+                ),
+                lambda _icon, _item: self._on_open_update and self._dispatch(self._on_open_update),
+                visible=lambda _item: bool(self._update_version and self._on_open_update is not None),
+            ),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(
                 lambda _item: self._lbl("위젯 보이기/숨기기", "Show / Hide Widget"),
@@ -136,6 +147,34 @@ class TrayController:
                 self._icon.title = tooltip[:120]
         except Exception:
             pass
+
+    def set_update_version(self, version: str) -> None:
+        new_ver = str(version or "").strip().lstrip("vV")
+        changed = new_ver != self._update_version
+        self._update_version = new_ver
+        if changed and self._icon:
+            try:
+                self._icon.update_menu()
+            except Exception:
+                pass
+
+    def notify_update(self, version: str, lang: str | None = None) -> bool:
+        ver = str(version or "").strip().lstrip("vV")
+        if not self._icon or not ver:
+            return False
+        if lang is not None:
+            self.set_language(lang)
+        title = "GCP Credit Monitor"
+        body = (
+            f"Version v{ver} is available — download from the tray menu or widget."
+            if self._lang == "en"
+            else f"새 버전 v{ver} 출시 — 트레이 메뉴나 위젯에서 다운로드할 수 있습니다."
+        )
+        try:
+            self._icon.notify(body, title)
+            return True
+        except Exception:
+            return False
 
     def stop(self) -> None:
         if not self._icon:

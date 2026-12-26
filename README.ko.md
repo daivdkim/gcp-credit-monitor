@@ -2,7 +2,7 @@
 
 [English](README.md) | **한국어**
 
-[![Version](https://img.shields.io/badge/version-1.1.2-5E6AD2.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.2.0-5E6AD2.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-4CB782.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D6.svg)](https://www.microsoft.com/windows)
@@ -20,7 +20,7 @@ BigQuery 결제 내보내기로 **Google Cloud(GCP) 크레딧 잔액**을, Cloud
 
 ### 방법 1: 설치 프로그램(`setup.exe`)으로 설치 (일반 사용자 추천)
 
-1. [Releases 페이지](https://github.com/daivdkim/gcp-credit-monitor/releases/latest)에서 **`GCP-Credit-Monitor-v1.1.2-setup.exe`** 를 내려받습니다.
+1. [Releases 페이지](https://github.com/daivdkim/gcp-credit-monitor/releases/latest)에서 **`GCP-Credit-Monitor-v1.2.0-setup.exe`** 를 내려받습니다.
 2. 설치 파일을 더블클릭하면 관리자 권한 없이 현재 사용자 계정의 `%LOCALAPPDATA%\Programs\GCPCreditMonitor` 경로에 설치됩니다(64비트 Windows 10/11 전용).
    - Windows SmartScreen 경고가 뜨면 **`추가 정보` → `실행`** 을 눌러 주세요. (오픈소스 무료 배포 파일이라 코드 서명이 없습니다.)
    - **시작 메뉴** 바로가기는 기본으로 만들어지며, **바탕화면 바로가기**와 **설치 후 바로 실행**은 선택할 수 있습니다.
@@ -60,7 +60,7 @@ pip install -r requirements.txt
 
 ```powershell
 python widget.py --version
-# gcp-credit-monitor 1.1.2
+# gcp-credit-monitor 1.2.0
 ```
 
 ## 초기 설정 (추가 요금 ₩0 · 링크 바로가기)
@@ -141,6 +141,7 @@ python widget.py --smoke-test
 | `config.py` / `startup.py` | 설정 검증·경로 해석(소스/`.exe` 겸용), 원자적 저장, Windows 시작프로그램 등록, 중복 실행 방지 뮤텍스 |
 | `GCP-Credit-Monitor.spec` / `build_exe.ps1` | PyInstaller 단일 `.exe` 패키징 설정 및 빌드 스크립트 |
 | `installer/GCPCreditMonitor.iss` / `scripts/package-installer.ps1` | Inno Setup 6 설치 스크립트 및 패키징 스크립트(SHA-256·파일 목록 점검) |
+| `updater.py` | GitHub Releases 새 버전 확인(오프라인 안전·공식 URL 제한·자동 설치 없음) |
 | `version.py` | `__version__` 단일 버전 소스 |
 
 ## 주요 기능
@@ -152,6 +153,7 @@ python widget.py --smoke-test
 - **네이티브 작업 표시줄 스트립 & 시스템 트레이** — ClearType 스트립, 호버 효과, 툴팁, 간결한 우클릭 메뉴, 트레이에서 메인 창을 띄우지 않는 독립 설정 창, 풀블리드 인디고 클라우드 트레이 아이콘.
 - **깔끔한 데스크톱 UX** — Windows 10에서도 깔끔한 `8px` 안티앨리어싱 둥근 모서리와 소프트 그림자, 컴팩트 바, 위치 고정(자물쇠 배지 클릭 해제), 항상 위 고정, 투명도 슬라이더, 즉시 닫히는 설정 팝업(`~50ms`).
 - **영어 / 한국어 실시간 전환** — 최초 설치 시 영어(`$`)로 시작하며, 설정에서 UI 전체·작업 표시줄·트레이·알림을 한국어(`₩`)로 즉시 전환.
+- **새 버전 업데이트 알림** — 하루 1회 GitHub Releases 최신 태그만 조용히 조회해 상단 슬림 배너, 설정 하단 링크, Windows 1회 알림, 작업 표시줄 알림 점·툴팁, 트레이·작업 표시줄 우클릭 메뉴로 안내(자동 설치 없음, 설정에서 끄기 가능).
 - **무료 티어 안전장치** — BigQuery 최소 `5분`(기본 `15분`), Monitoring 최소 `60초`(기본 `60초`), 쿼리당 스캔 상한 `100 MB` (월 무료 1 TiB의 약 3% 수준).
 
 ## 설정 옵션
@@ -178,6 +180,7 @@ python widget.py --smoke-test
 | `csv_sync.watch_downloads` | `bool` | `true` | 감시 폴더 CSV 자동 반영 여부 |
 | `csv_sync.watch_dir` | `string` | `""` | CSV 감시 폴더 경로 (비우면 기본 `Downloads`) |
 | `csv_sync.auto_cleanup` | `bool` | `true` | 반영된 CSV 휴지통 자동 이동 여부 |
+| `update_check.enabled` | `bool` | `true` | GitHub Releases 새 버전 확인 알림 여부 |
 
 > 로컬 폰트(`ui/fonts/InterVariable.woff2`, `ui/fonts/BerkeleyMonoVariable.woff2`)는 라이선스상 저장소와 `.exe`에 포함되지 않으며, 없으면 시스템 폰트(`Noto Sans KR`, `Segoe UI`, `Cascadia Mono`)로 자동 폴백됩니다.
 

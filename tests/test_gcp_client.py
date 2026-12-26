@@ -25,6 +25,7 @@ import gcp_client  # noqa: E402
 import icons  # noqa: E402
 import taskbar_band  # noqa: E402
 import tray  # noqa: E402
+import updater  # noqa: E402
 import widget as widget_mod  # noqa: E402
 
 
@@ -1237,6 +1238,139 @@ class TestValidationAndParsing(unittest.TestCase):
                 self.assertEqual(rec.call_count, 1)
                 self.assertEqual(rec.call_args[0][0], p3)
                 self.assertNotEqual(w3._last_hash, "")
+
+    def test_updater_semver_and_fetch_latest_release(self) -> None:
+        from unittest import mock
+
+        self.assertEqual(updater.parse_semver("v1.2.3"), (1, 2, 3))
+        self.assertEqual(updater.parse_semver("1.0.0"), (1, 0, 0))
+        self.assertEqual(updater.parse_semver("V2.10.4-rc.1"), (2, 10, 4))
+        self.assertIsNone(updater.parse_semver("invalid"))
+        self.assertIsNone(updater.parse_semver("1.2"))
+
+        self.assertTrue(updater.is_newer_version("1.1.3", "1.1.2"))
+        self.assertTrue(updater.is_newer_version("v1.2.0", "1.1.9"))
+        self.assertTrue(updater.is_newer_version("2.0.0", "1.99.99"))
+        self.assertFalse(updater.is_newer_version("1.1.2", "1.1.2"))
+        self.assertFalse(updater.is_newer_version("1.1.1", "1.1.2"))
+        self.assertTrue(updater.is_newer_version("1.2.0", "1.2.0-beta.1"))
+        self.assertFalse(updater.is_newer_version("1.2.0-beta.1", "1.2.0"))
+        self.assertFalse(updater.is_newer_version("bad", "1.1.2"))
+
+        self.assertEqual(
+            updater.sanitize_release_url("https://github.com/daivdkim/gcp-credit-monitor/releases/tag/v1.1.3"),
+            "https://github.com/daivdkim/gcp-credit-monitor/releases/tag/v1.1.3",
+        )
+        self.assertEqual(
+            updater.sanitize_release_url("https://evil.example.com/setup.exe"),
+            updater.GITHUB_RELEASES_URL,
+        )
+
+        class _FakeResp:
+            def __init__(self, body: dict) -> None:
+                self._raw = json.dumps(body).encode("utf-8")
+
+            def read(self) -> bytes:
+                return self._raw
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args) -> bool:
+                return False
+
+        # Newer final release with unsafe URL falls back cleanly
+        with mock.patch("urllib.request.urlopen", return_value=_FakeResp({
+            "tag_name": "v1.2.0",
+            "html_url": "https://evil.example.com/bad",
+            "draft": False,
+            "prerelease": False,
+        })):
+            res = updater.fetch_latest_release("1.1.2")
+            self.assertEqual(res, {"version": "1.2.0", "url": updater.GITHUB_RELEASES_URL, "has_update": True})
+
+        # Same version
+        with mock.patch("urllib.request.urlopen", return_value=_FakeResp({
+            "tag_name": "v1.1.2",
+            "html_url": "https://github.com/daivdkim/gcp-credit-monitor/releases/tag/v1.1.2",
+        })):
+            res = updater.fetch_latest_release("1.1.2")
+            self.assertIsNotNone(res)
+            self.assertFalse(res["has_update"])
+
+        # Draft & prerelease ignored
+        with mock.patch("urllib.request.urlopen", return_value=_FakeResp({"tag_name": "v9.9.9", "draft": True})):
+            self.assertIsNone(updater.fetch_latest_release("1.1.2"))
+        with mock.patch("urllib.request.urlopen", return_value=_FakeResp({"tag_name": "v9.9.9", "prerelease": True})):
+            self.assertIsNone(updater.fetch_latest_release("1.1.2"))
+
+        # Offline error ignored silently
+        with mock.patch("urllib.request.urlopen", side_effect=OSError("offline")):
+            self.assertIsNone(updater.fetch_latest_release("1.1.2"))
+
+    def test_update_config_payload_taskbar_and_tray(self) -> None:
+        from unittest import mock
+
+        raw = copy.deepcopy(cfg_mod.DEFAULT_CONFIG)
+        raw["update_check"] = {"enabled": True, "dismissed_version": "v1.1.3", "notified_version": "V1.1.3"}
+        clean = cfg_mod.validate_and_clamp_config(raw)
+        self.assertEqual(clean["update_check"], {"enabled": True, "dismissed_version": "1.1.3", "notified_version": "1.1.3"})
+
+        bq, mon = gcp_client.make_demo_snapshot(clean)
+        info_new = {"version": "1.1.4", "url": "https://github.com/daivdkim/gcp-credit-monitor/releases/tag/v1.1.4", "has_update": True}
+
+        # Active & not dismissed -> banner + dot + tooltip + right-click version
+        p_show = widget_mod.build_state_payload(clean, bq, mon, update_info=info_new)
+        self.assertTrue(p_show["update"]["available"])
+        self.assertFalse(p_show["update"]["dismissed"])
+        self.assertEqual(p_show["update_version"], "1.1.4")
+        self.assertTrue(p_show["update_dot"])
+
+        tip_ko = taskbar_band.build_tooltip_text({**p_show, "language": "ko"})
+        tip_en = taskbar_band.build_tooltip_text({**p_show, "language": "en"})
+        self.assertIn("새 버전 v1.1.4 출시", tip_ko)
+        self.assertIn("Update available: v1.1.4", tip_en)
+
+        bmp_plain = taskbar_band.render_taskbar_bitmap({**p_show, "update_dot": False}, dark=True)
+        bmp_dot = taskbar_band.render_taskbar_bitmap({**p_show, "update_dot": True}, dark=True)
+        self.assertEqual(bmp_plain.size, bmp_dot.size)
+        self.assertNotEqual(bmp_plain.tobytes(), bmp_dot.tobytes())
+
+        # Dismissed version -> dot & banner hidden, menu/settings version kept
+        info_dismissed = {"version": "1.1.3", "url": updater.GITHUB_RELEASES_URL, "has_update": True}
+        p_dis = widget_mod.build_state_payload(clean, bq, mon, update_info=info_dismissed)
+        self.assertTrue(p_dis["update"]["available"])
+        self.assertTrue(p_dis["update"]["dismissed"])
+        self.assertFalse(p_dis["update_dot"])
+        self.assertEqual(p_dis["update_version"], "1.1.3")
+
+        # Disabled -> hidden everywhere
+        disabled_cfg = copy.deepcopy(clean)
+        disabled_cfg["update_check"]["enabled"] = False
+        p_off = widget_mod.build_state_payload(disabled_cfg, bq, mon, update_info=info_new)
+        self.assertFalse(p_off["update"]["available"])
+        self.assertFalse(p_off["update_dot"])
+        self.assertEqual(p_off["update_version"], "")
+
+        # TrayController update hooks
+        tc = tray.TrayController(
+            ui_dispatch=lambda fn: fn(),
+            on_toggle_visible=lambda: None,
+            on_refresh=lambda: None,
+            on_toggle_topmost=lambda: None,
+            on_open_settings=lambda: None,
+            on_open_console=lambda: None,
+            on_quit=lambda: None,
+            on_open_update=lambda: None,
+        )
+        fake_icon = mock.MagicMock()
+        tc._icon = fake_icon
+        tc.set_update_version("v1.1.4")
+        self.assertEqual(tc._update_version, "1.1.4")
+        fake_icon.update_menu.assert_called_once()
+        self.assertTrue(tc.notify_update("1.1.4", lang="ko"))
+        fake_icon.notify.assert_called_once()
+        self.assertIn("v1.1.4", fake_icon.notify.call_args[0][0])
 
 
 if __name__ == "__main__":
