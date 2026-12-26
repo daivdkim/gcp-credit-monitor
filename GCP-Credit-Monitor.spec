@@ -1,7 +1,72 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller spec for GCP Credit Monitor standalone Windows executable."""
 
+import ast
+import re
+from pathlib import Path
+
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
+from PyInstaller.utils.win32.versioninfo import (
+    FixedFileInfo,
+    StringFileInfo,
+    StringStruct,
+    StringTable,
+    VarFileInfo,
+    VarStruct,
+    VSVersionInfo,
+)
+
+
+def _read_app_version() -> str:
+    """Read __version__ from version.py as the single source of truth."""
+    version_file = Path(SPECPATH) / "version.py"
+    tree = ast.parse(version_file.read_text(encoding="utf-8"), filename=str(version_file))
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "__version__":
+                    return str(ast.literal_eval(node.value)).strip()
+    raise RuntimeError(f"__version__ not found in {version_file}")
+
+
+APP_VERSION = _read_app_version()
+_ver_parts = [int(p) for p in re.findall(r"\d+", APP_VERSION)[:3]]
+while len(_ver_parts) < 3:
+    _ver_parts.append(0)
+VERSION_TUPLE = (_ver_parts[0], _ver_parts[1], _ver_parts[2], 0)
+
+version_info = VSVersionInfo(
+    ffi=FixedFileInfo(
+        filevers=VERSION_TUPLE,
+        prodvers=VERSION_TUPLE,
+        mask=0x3F,
+        flags=0x0,
+        OS=0x40004,
+        fileType=0x1,
+        subtype=0x0,
+        date=(0, 0),
+    ),
+    kids=[
+        StringFileInfo(
+            [
+                StringTable(
+                    "040904B0",
+                    [
+                        StringStruct("CompanyName", "daivdkim"),
+                        StringStruct("FileDescription", "GCP Credit Monitor"),
+                        StringStruct("FileVersion", APP_VERSION),
+                        StringStruct("InternalName", "GCP-Credit-Monitor"),
+                        StringStruct("LegalCopyright", "Copyright (c) 2026 daivdkim (MIT License)"),
+                        StringStruct("OriginalFilename", "GCP-Credit-Monitor.exe"),
+                        StringStruct("ProductName", "GCP Credit Monitor"),
+                        StringStruct("ProductVersion", APP_VERSION),
+                    ],
+                )
+            ]
+        ),
+        VarFileInfo([VarStruct("Translation", [0x0409, 1200])]),
+    ],
+)
 
 # Bundle ONLY clean UI templates and original icon (never ui/fonts/, config.json, or SA keys).
 datas = [
@@ -83,4 +148,5 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon="gcp_icon.ico",
+    version=version_info,
 )

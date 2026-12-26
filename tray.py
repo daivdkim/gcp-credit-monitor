@@ -7,6 +7,7 @@ from typing import Callable
 from PIL import Image
 
 import icons
+from version import __version__
 
 try:
     import pystray
@@ -81,6 +82,8 @@ class TrayController:
         self.set_language(lang)
 
         menu = pystray.Menu(
+            pystray.MenuItem(f"GCP Credit Monitor v{__version__}", None, enabled=False),
+            pystray.Menu.SEPARATOR,
             pystray.MenuItem(
                 lambda _item: self._lbl("위젯 보이기/숨기기", "Show / Hide Widget"),
                 lambda _icon, _item: self._dispatch(self._on_toggle_visible),

@@ -1370,6 +1370,13 @@
   .credits-watch-warn.visible {
     display: flex;
   }
+  .settings-version {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-faint);
+    letter-spacing: -0.01em;
+    user-select: none;
+  }
   .btn-xs.hidden {
     display: none;
   }
@@ -2095,7 +2102,8 @@
       </div>
     </div>
 
-    <div class="settings-footer" style="justify-content: flex-end;">
+    <div class="settings-footer" style="justify-content: space-between; align-items: center;">
+      <span class="settings-version" id="settingsVersion"></span>
       <div class="footer-btns">
         <button class="btn" id="btnCancelSettings" data-i18n="btn_cancel">취소</button>
         <button class="btn primary" id="btnSaveSettings" data-i18n="btn_save">저장 & 새로고침</button>
@@ -2815,6 +2823,8 @@
     $("inLocked").checked = Boolean(w.locked);
     $("inTaskbarMode").checked = Boolean(w.taskbar_mode ?? true);
     $("inWatchDownloads").checked = Boolean(cs.watch_downloads ?? true);
+    const verEl = $("settingsVersion");
+    if (verEl) verEl.textContent = (s && s.version) ? ("v" + s.version) : "";
     syncCsvFolderRow();
     $("inStartup").checked = Boolean(s && s.startup_enabled);
     $("startupMsg").textContent = "";

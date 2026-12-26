@@ -503,6 +503,7 @@ def build_state_payload(
         "unregistered_bq_credits": unregistered_bq,
         "renewal_reminder": renewal_reminder,
         "credits_alert": credits_alert,
+        "version": __version__,
         "csv_sync_notice": str(csv_sync_notice or ""),
         "default_watch_dir": str(Path.home() / "Downloads"),
         "watch_dir_missing": watch_dir_missing,

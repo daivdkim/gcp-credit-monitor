@@ -396,10 +396,13 @@ class TestValidationAndParsing(unittest.TestCase):
             self.assertEqual(img.size, expected_size)
 
     def test_build_state_payload_demo_live_and_error(self) -> None:
+        import version as version_mod
+
         cfg = copy.deepcopy(cfg_mod.DEFAULT_CONFIG)
         cfg["language"] = "ko"
         bq_demo, mon_demo = gcp_client.make_demo_snapshot(cfg)
         demo_state = widget_mod.build_state_payload(cfg, bq_demo, mon_demo)
+        self.assertEqual(demo_state["version"], version_mod.__version__)
         self.assertTrue(demo_state["is_demo"])
         self.assertFalse(demo_state["has_error"])
         self.assertEqual(demo_state["footer_text"], "결제 --:-- · 토큰 --:--")
