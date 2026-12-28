@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.0"
+  #define MyAppVersion "1.2.1"
 #endif
 
 #define MyAppName "GCP Credit Monitor"
@@ -75,40 +75,95 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function ParseStartupTargetLine(const RawLine: String): String;
+var
+  Line, Val: String;
+  EqPos, Q1, Q2: Integer;
+begin
+  Result := '';
+  Line := Trim(RawLine);
+  if (Length(Line) < 8) or (CompareText(Copy(Line, 1, 6), 'target') <> 0) then
+    Exit;
+
+  EqPos := Pos('=', Line);
+  if EqPos <= 6 then
+    Exit;
+
+  Val := Trim(Copy(Line, EqPos + 1, Length(Line)));
+  Q1 := Pos('"', Val);
+  if Q1 <= 0 then
+    Exit;
+
+  Val := Copy(Val, Q1 + 1, Length(Val));
+  Q2 := Length(Val);
+  while (Q2 > 0) and (Val[Q2] <> '"') do
+    Q2 := Q2 - 1;
+  if Q2 <= 0 then
+    Exit;
+
+  Val := Copy(Val, 1, Q2 - 1);
+  StringChangeEx(Val, '""', '"', True);
+  Result := Trim(Val);
+end;
+
+function HasUtf16LeBom(const FilePath: String): Boolean;
+var
+  RawBytes: AnsiString;
+begin
+  Result := False;
+  if LoadStringFromFile(FilePath, RawBytes) then
+  begin
+    Result := (Length(RawBytes) >= 2) and (Ord(RawBytes[1]) = $FF) and (Ord(RawBytes[2]) = $FE);
+  end;
+end;
+
 function ExtractStartupTarget(const VbsPath: String): String;
 var
   Lines: TArrayOfString;
-  I, Q1, Q2: Integer;
-  Line, Val: String;
+  I: Integer;
+  Parsed: String;
+  Fso, Stream: Variant;
 begin
   Result := '';
+  if not FileExists(VbsPath) then
+    Exit;
+
+  if HasUtf16LeBom(VbsPath) then
+  begin
+    try
+      Fso := CreateOleObject('Scripting.FileSystemObject');
+      // ForReading = 1, Create = False, TristateTrue = -1 (Unicode / UTF-16 LE).
+      Stream := Fso.OpenTextFile(VbsPath, 1, False, -1);
+      try
+        while not Stream.AtEndOfStream do
+        begin
+          Parsed := ParseStartupTargetLine(String(Stream.ReadLine));
+          if Parsed <> '' then
+          begin
+            Result := Parsed;
+            Exit;
+          end;
+        end;
+      finally
+        Stream.Close;
+      end;
+    except
+      Result := '';
+    end;
+    Exit;
+  end;
+
+  // Fallback for UTF-8 (with or without BOM) and legacy ANSI/CP949 startup files.
   if not LoadStringsFromFile(VbsPath, Lines) then
     Exit;
 
   for I := 0 to GetArrayLength(Lines) - 1 do
   begin
-    Line := Trim(Lines[I]);
-    if (Length(Line) >= 8) and (CompareText(Copy(Line, 1, 6), 'target') = 0) then
+    Parsed := ParseStartupTargetLine(Lines[I]);
+    if Parsed <> '' then
     begin
-      if Pos('=', Line) > 6 then
-      begin
-        Val := Trim(Copy(Line, Pos('=', Line) + 1, Length(Line)));
-        Q1 := Pos('"', Val);
-        if Q1 > 0 then
-        begin
-          Val := Copy(Val, Q1 + 1, Length(Val));
-          Q2 := Length(Val);
-          while (Q2 > 0) and (Val[Q2] <> '"') do
-            Q2 := Q2 - 1;
-          if Q2 > 0 then
-          begin
-            Val := Copy(Val, 1, Q2 - 1);
-            StringChangeEx(Val, '""', '"', True);
-            Result := Trim(Val);
-            Exit;
-          end;
-        end;
-      end;
+      Result := Parsed;
+      Exit;
     end;
   end;
 end;
@@ -167,7 +222,7 @@ begin
     if not WizardSilent then
     begin
       Msg := FmtMessage(CustomMessage('UpdateStartupPrompt'), [ExistingTarget]);
-      if MsgBox(Msg, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      if MsgBox(Msg, mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDYES then
         WriteStartupVbsUtf16(StartupPath, InstalledExe);
     end;
   end;

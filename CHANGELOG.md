@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-29
+
+### Fixed
+- **Installer UTF-16 LE Startup Entry Reading**: `installer/GCPCreditMonitor.iss` `ExtractStartupTarget` now detects the UTF-16 LE BOM (`FF FE`) and reads `GCPCreditWidget.vbs` in Unicode mode via `Scripting.FileSystemObject.OpenTextFile(..., 1, False, -1)` so paths written by `startup.py` (including Korean usernames/folders) are parsed reliably, while preserving UTF-8 and ANSI/CP949 compatibility via `LoadStringsFromFile`.
+
+### Changed
+- **Installer Startup Prompt Default**: changed the prompt asking whether to point an existing startup `.exe` entry to the newly installed executable to default to **Yes** (`MB_DEFBUTTON1`). Uninstall settings deletion still defaults to **Keep** (`MB_DEFBUTTON2`).
+
 ## [1.2.0] - 2026-12-26
 
 ### Added
