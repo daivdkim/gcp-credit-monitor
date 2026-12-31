@@ -213,6 +213,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "dismissed_version": "",
         "notified_version": "",
     },
+    "renewal_reminder": {
+        "notified_date": "",
+    },
 }
 
 MIN_BQ_REFRESH_MINUTES = 5
@@ -400,6 +403,9 @@ def validate_and_clamp_config(raw: dict[str, Any]) -> dict[str, Any]:
     update_check["enabled"] = bool(update_check.get("enabled", True))
     update_check["dismissed_version"] = str(update_check.get("dismissed_version") or "").strip().lstrip("vV")
     update_check["notified_version"] = str(update_check.get("notified_version") or "").strip().lstrip("vV")
+
+    renewal_reminder = cfg.setdefault("renewal_reminder", {})
+    renewal_reminder["notified_date"] = str(renewal_reminder.get("notified_date") or "").strip()
 
     return cfg
 

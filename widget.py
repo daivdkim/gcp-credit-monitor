@@ -68,22 +68,39 @@ WEBVIEW_STORAGE_PATH = DATA_DIR / ".webview_cache"
 APP_ICO_PATH = BUNDLE_DIR / "gcp_icon.ico"
 CONSOLE_BILLING_URL = "https://console.cloud.google.com/billing"
 CONSOLE_CREDITS_FALLBACK_URL = "https://console.cloud.google.com/billing/credits"
+CONSOLE_QUOTAS_URL = "https://console.cloud.google.com/apis/api/aiplatform.googleapis.com/quotas"
 BILLING_ID_RE = re.compile(r"_v1_([0-9A-Fa-f]{6})_([0-9A-Fa-f]{6})_([0-9A-Fa-f]{6})$")
 
 
 def build_console_url(config: dict[str, Any], page: str = "billing") -> str:
-    """Return direct GCP Billing Console URL ('billing' overview or 'credits') with optional authuser."""
+    """Return direct GCP Console URL ('billing', 'credits', or 'quotas') with optional authuser."""
     cfg = config or {}
+    authuser = str(cfg.get("console_authuser") or "").strip()
+    page_key = str(page or "").strip().lower()
+    if page_key == "quotas":
+        project_id = str(cfg.get("project_id") or "").strip()
+        if not project_id:
+            bq_table = str(cfg.get("bq_table") or "").strip().strip("`")
+            if bq_table.count(".") >= 2 and " " not in bq_table:
+                candidate = bq_table.split(".", 1)[0].strip()
+                if candidate and candidate != "your-project-id":
+                    project_id = candidate
+        params: list[str] = []
+        if project_id:
+            params.append(f"project={quote(project_id, safe='-')}")
+        if authuser:
+            params.append(f"authuser={quote(authuser, safe='@._+-')}")
+        return f"{CONSOLE_QUOTAS_URL}?{'&'.join(params)}" if params else CONSOLE_QUOTAS_URL
+
     bq_table = str(cfg.get("bq_table") or "").strip().strip("`")
     match = BILLING_ID_RE.search(bq_table)
-    is_credits = str(page or "").strip().lower() == "credits"
+    is_credits = page_key == "credits"
     if match:
         g1, g2, g3 = (part.upper() for part in match.groups())
         base = f"https://console.cloud.google.com/billing/{g1}-{g2}-{g3}"
         url = f"{base}/credits" if is_credits else base
     else:
         url = CONSOLE_CREDITS_FALLBACK_URL if is_credits else CONSOLE_BILLING_URL
-    authuser = str(cfg.get("console_authuser") or "").strip()
     if authuser:
         url = f"{url}?authuser={quote(authuser, safe='@._+-')}"
     return url
@@ -473,7 +490,9 @@ def build_state_payload(
         config, bq, cur_code, sym
     )
     renewal_reminder = compute_monthly_renewal_reminder(config.get("credits") or [], lang=lang)
-    credits_alert = bool(unregistered_bq or renewal_reminder.get("due"))
+    renewal_due = bool(renewal_reminder.get("due"))
+    renewal_msg = str(renewal_reminder.get("message") or "")
+    credits_alert = bool(unregistered_bq or renewal_due)
     default_credit_title = "GCP Credits" if is_en else "GCP 크레딧"
     display_credit_name = str(credit_cfg.get("name") or default_credit_title)
     if active_cnt > 1:
@@ -518,6 +537,8 @@ def build_state_payload(
         "active_remaining_text": format_money(active_rem_sum, cur_code, sym),
         "unregistered_bq_credits": unregistered_bq,
         "renewal_reminder": renewal_reminder,
+        "renewal_due": renewal_due,
+        "renewal_message": renewal_msg,
         "credits_alert": credits_alert,
         "version": __version__,
         "update": {
@@ -865,6 +886,8 @@ class GcpCreditWebViewApp:
                     on_disable_taskbar=lambda: self.toggle_taskbar_mode(False),
                     on_quit=self.quit_app,
                     on_open_update=self.open_update_url,
+                    on_open_credits_console=lambda: self.open_console("credits"),
+                    on_open_quotas=lambda: self.open_console("quotas"),
                 )
             if not self._taskbar.active:
                 self._taskbar.start(s)
@@ -893,6 +916,30 @@ class GcpCreditWebViewApp:
             lang=lang,
         )
         self._tray.set_update_version(str(s.get("update_version") or ""))
+        self._tray.set_renewal_due(bool(s.get("renewal_due")))
+        self._maybe_notify_renewal(s)
+
+    def _maybe_notify_renewal(self, payload: dict[str, Any] | None = None) -> None:
+        if self.smoke_test or self._closing or self._tray is None:
+            return
+        with self._lock:
+            if is_builtin_demo_config(self.app_config):
+                return
+            rem = (payload or {}).get("renewal_reminder") or {}
+            if not bool(rem.get("due")):
+                return
+            expected_date = str(rem.get("expected_date") or "").strip()
+            if not expected_date:
+                return
+            rr = self.app_config.setdefault("renewal_reminder", {})
+            if expected_date == str(rr.get("notified_date") or "").strip():
+                return
+            rr["notified_date"] = expected_date
+            save_config(self.app_config)
+            msg = str(rem.get("message") or "").strip()
+            lang = str(self.app_config.get("language") or "en")
+        if msg:
+            self._tray.notify_renewal(msg, lang=lang)
 
     def _get_auth(self) -> ServiceAccountAuth:
         with self._lock:
@@ -1863,6 +1910,8 @@ class GcpCreditWebViewApp:
                 on_open_console=self.open_console,
                 on_quit=self.quit_app,
                 on_open_update=self.open_update_url,
+                on_open_credits_console=lambda: self.open_console("credits"),
+                on_open_quotas=lambda: self.open_console("quotas"),
             )
             is_demo = not bool(str(self.app_config.get("service_account_path") or "").strip())
             self._tray.start(

@@ -36,13 +36,14 @@
   /* 96-DPI Ink Hierarchy */
   --text-title: #111113;
   --text-body: #1F2024;
-  --text-muted: #3F4046;
-  --text-faint: #57585F;
+  --text-muted: #2B2C32;
+  --text-faint: #45464E;
 
   /* Single Chromatic Accent (Indigo) */
   --accent: #5E6AD2;
   --accent-hover: #4F5BC4;
   --accent-dark: #424DAE;
+  --accent-text: #4550C4;
   --accent-soft: rgba(94, 106, 210, 0.10);
   --accent-soft-hover: rgba(94, 106, 210, 0.18);
   --accent-ring: rgba(94, 106, 210, 0.18);
@@ -64,9 +65,9 @@
   --red-border: #FECACA;
   --red-hover-bg: #FEECEC;
 
-  /* Typography */
-  --font-sans: "Inter Variable", "Noto Sans KR", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "Berkeley Mono", "Inter Variable", "Noto Sans KR", "Cascadia Mono", ui-monospace, monospace;
+  /* Typography (96-DPI ClearType-hinted Korean via Malgun Gothic) */
+  --font-sans: "Inter Variable", "Malgun Gothic", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Berkeley Mono", "Malgun Gothic", "Cascadia Mono", ui-monospace, monospace;
 
   /* 4px Spacing Scale & Layout Rails */
   --space-1: 4px;

@@ -169,6 +169,10 @@ def build_tooltip_text(state: dict[str, Any]) -> str:
             if is_en
             else f"↑ 새 버전 v{update_ver} 출시"
         )
+    if state.get("renewal_due"):
+        ren_msg = str(state.get("renewal_message") or "").strip()
+        if ren_msg:
+            lines.append(f"↑ {ren_msg}")
     return "\n".join(lines)
 
 
@@ -227,7 +231,7 @@ def render_taskbar_bitmap(
     )
     iy = (h - icon_size) // 2
     img.alpha_composite(gcp_mark, (left_pad, iy))
-    if s.get("update_dot"):
+    if s.get("update_dot") or s.get("renewal_due"):
         _draw_update_dot(img, left_pad, iy, icon_size, dark)
 
     tx = left_pad + icon_size + icon_gap
@@ -327,6 +331,8 @@ if TASKBAR_AVAILABLE:
     _CMD_DISABLE = 1005
     _CMD_QUIT = 1006
     _CMD_UPDATE = 1007
+    _CMD_RENEWAL = 1008
+    _CMD_QUOTAS = 1009
 
     class _RECT(ctypes.Structure):
         _fields_ = [
@@ -596,6 +602,8 @@ class TaskbarBandController:
         on_disable_taskbar: Callable[[], None],
         on_quit: Callable[[], None],
         on_open_update: Callable[[], None] | None = None,
+        on_open_credits_console: Callable[[], None] | None = None,
+        on_open_quotas: Callable[[], None] | None = None,
     ) -> None:
         self._on_toggle_visible = on_toggle_visible
         self._on_refresh = on_refresh
@@ -604,6 +612,8 @@ class TaskbarBandController:
         self._on_disable_taskbar = on_disable_taskbar
         self._on_quit = on_quit
         self._on_open_update = on_open_update
+        self._on_open_credits_console = on_open_credits_console
+        self._on_open_quotas = on_open_quotas
 
         self._lock = threading.Lock()
         self._state: dict[str, Any] = {}
@@ -945,7 +955,7 @@ class TaskbarBandController:
             )
             iy = (h - icon_size) // 2
             out.alpha_composite(gcp_mark, (6, iy))
-            if state.get("update_dot"):
+            if state.get("update_dot") or state.get("renewal_due"):
                 _draw_update_dot(out, 6, iy, icon_size, dark)
 
             mem_dc = _gdi32.CreateCompatibleDC(screen_dc)
@@ -998,7 +1008,9 @@ class TaskbarBandController:
         with self._lock:
             is_en = str((self._state or {}).get("language") or "ko").strip().lower() == "en"
             update_ver = str((self._state or {}).get("update_version") or "").strip().lstrip("vV")
+            renewal_due = bool((self._state or {}).get("renewal_due"))
         try:
+            top_added = False
             if update_ver and self._on_open_update is not None:
                 _u32.AppendMenuW(
                     menu,
@@ -1006,11 +1018,28 @@ class TaskbarBandController:
                     _CMD_UPDATE,
                     f"Download Update (v{update_ver}) ↗" if is_en else f"새 버전 다운로드 (v{update_ver}) ↗",
                 )
+                top_added = True
+            if renewal_due and self._on_open_credits_console is not None:
+                _u32.AppendMenuW(
+                    menu,
+                    _MF_STRING,
+                    _CMD_RENEWAL,
+                    "Get Credits CSV (Renewal) ↗" if is_en else "크레딧 CSV 받기 (갱신 확인) ↗",
+                )
+                top_added = True
+            if top_added:
                 _u32.AppendMenuW(menu, _MF_SEPARATOR, 0, None)
             _u32.AppendMenuW(menu, _MF_STRING, _CMD_TOGGLE, "Show / Hide Widget" if is_en else "위젯 보이기/숨기기")
             _u32.AppendMenuW(menu, _MF_STRING, _CMD_REFRESH, "Refresh Now" if is_en else "지금 새로고침")
             _u32.AppendMenuW(menu, _MF_STRING, _CMD_SETTINGS, "Settings" if is_en else "설정")
             _u32.AppendMenuW(menu, _MF_STRING, _CMD_CONSOLE, "Open GCP Billing Console" if is_en else "GCP 결제 콘솔 열기")
+            if self._on_open_quotas is not None:
+                _u32.AppendMenuW(
+                    menu,
+                    _MF_STRING,
+                    _CMD_QUOTAS,
+                    "Check Vertex AI Quotas ↗" if is_en else "Vertex AI 한도(할당량) 확인 ↗",
+                )
             _u32.AppendMenuW(menu, _MF_SEPARATOR, 0, None)
             _u32.AppendMenuW(menu, _MF_STRING, _CMD_QUIT, "Quit" if is_en else "종료")
 
@@ -1032,6 +1061,10 @@ class TaskbarBandController:
             _u32.PostMessageW(hwnd, _WM_NULL, 0, 0)
             if cmd == _CMD_UPDATE and self._on_open_update is not None:
                 self._dispatch(self._on_open_update)
+            elif cmd == _CMD_RENEWAL and self._on_open_credits_console is not None:
+                self._dispatch(self._on_open_credits_console)
+            elif cmd == _CMD_QUOTAS and self._on_open_quotas is not None:
+                self._dispatch(self._on_open_quotas)
             elif cmd == _CMD_TOGGLE:
                 self._dispatch(self._on_toggle_visible)
             elif cmd == _CMD_REFRESH:

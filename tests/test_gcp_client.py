@@ -1372,6 +1372,79 @@ class TestValidationAndParsing(unittest.TestCase):
         fake_icon.notify.assert_called_once()
         self.assertIn("v1.1.4", fake_icon.notify.call_args[0][0])
 
+    def test_quotas_url_and_renewal_tray_taskbar(self) -> None:
+        from unittest import mock
+
+        # build_console_url("quotas") cases
+        self.assertEqual(
+            widget_mod.build_console_url({}, page="quotas"),
+            widget_mod.CONSOLE_QUOTAS_URL,
+        )
+        self.assertEqual(
+            widget_mod.build_console_url({"project_id": "my-proj", "console_authuser": "me@example.com"}, page="quotas"),
+            f"{widget_mod.CONSOLE_QUOTAS_URL}?project=my-proj&authuser=me@example.com",
+        )
+        self.assertEqual(
+            widget_mod.build_console_url({"bq_table": "tbl-proj.billing_export.gcp_billing_export_v1_012345_ABCDEF_678901"}, page="quotas"),
+            f"{widget_mod.CONSOLE_QUOTAS_URL}?project=tbl-proj",
+        )
+        self.assertEqual(
+            widget_mod.build_console_url({"bq_table": "your-project-id.billing_export.gcp_billing_export_v1_012345_ABCDEF_678901"}, page="quotas"),
+            widget_mod.CONSOLE_QUOTAS_URL,
+        )
+
+        # renewal_reminder config normalization
+        raw = copy.deepcopy(cfg_mod.DEFAULT_CONFIG)
+        raw["renewal_reminder"] = {"notified_date": " 2027-01-18 "}
+        clean = cfg_mod.validate_and_clamp_config(raw)
+        self.assertEqual(clean["renewal_reminder"]["notified_date"], "2027-01-18")
+
+        # Past start_date triggers renewal_due, tooltip line, and taskbar dot
+        old_cfg = copy.deepcopy(cfg_mod.DEFAULT_CONFIG)
+        old_cfg["credits"] = [
+            {
+                "id": "gdp-2026-01",
+                "name": "Google Developer Program Monthly",
+                "status": "active",
+                "remaining_amount": 10000.0,
+                "original_amount": 13436.0,
+                "start_date": "2026-01-18",
+                "expires_at": "2027-01-18",
+                "note": "월간 프로 혜택",
+            }
+        ]
+        bq, mon = gcp_client.make_demo_snapshot(old_cfg)
+        p_due = widget_mod.build_state_payload(old_cfg, bq, mon)
+        self.assertTrue(p_due["renewal_due"])
+        self.assertTrue(p_due["renewal_message"])
+        self.assertIn(p_due["renewal_message"], taskbar_band.build_tooltip_text(p_due))
+
+        bmp_plain = taskbar_band.render_taskbar_bitmap({**p_due, "update_dot": False, "renewal_due": False}, dark=True)
+        bmp_ren = taskbar_band.render_taskbar_bitmap({**p_due, "update_dot": False, "renewal_due": True}, dark=True)
+        self.assertEqual(bmp_plain.size, bmp_ren.size)
+        self.assertNotEqual(bmp_plain.tobytes(), bmp_ren.tobytes())
+
+        # TrayController renewal hooks
+        tc = tray.TrayController(
+            ui_dispatch=lambda fn: fn(),
+            on_toggle_visible=lambda: None,
+            on_refresh=lambda: None,
+            on_toggle_topmost=lambda: None,
+            on_open_settings=lambda: None,
+            on_open_console=lambda: None,
+            on_quit=lambda: None,
+            on_open_credits_console=lambda: None,
+            on_open_quotas=lambda: None,
+        )
+        fake_icon = mock.MagicMock()
+        tc._icon = fake_icon
+        tc.set_renewal_due(True)
+        self.assertTrue(tc._renewal_due)
+        fake_icon.update_menu.assert_called_once()
+        self.assertTrue(tc.notify_renewal("2월 프로 크레딧 갱신 확인 필요", lang="ko"))
+        fake_icon.notify.assert_called_once()
+        self.assertIn("2월 프로 크레딧", fake_icon.notify.call_args[0][0])
+
 
 if __name__ == "__main__":
     unittest.main()

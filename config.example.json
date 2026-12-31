@@ -90,5 +90,8 @@
     "enabled": true,
     "dismissed_version": "",
     "notified_version": ""
+  },
+  "renewal_reminder": {
+    "notified_date": ""
   }
 }

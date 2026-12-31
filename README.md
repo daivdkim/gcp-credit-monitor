@@ -2,7 +2,7 @@
 
 **English** | [한국어](README.ko.md)
 
-[![Version](https://img.shields.io/badge/version-1.2.1-5E6AD2.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.2.2-5E6AD2.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-4CB782.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D6.svg)](https://www.microsoft.com/windows)
@@ -20,7 +20,7 @@ A lightweight Windows desktop widget for tracking **Google Cloud (GCP) credit ba
 
 ### Option 1: Windows Installer (`setup.exe` · Recommended)
 
-1. Download **`GCP-Credit-Monitor-v1.2.1-setup.exe`** from the [Releases page](https://github.com/daivdkim/gcp-credit-monitor/releases/latest).
+1. Download **`GCP-Credit-Monitor-v1.2.2-setup.exe`** from the [Releases page](https://github.com/daivdkim/gcp-credit-monitor/releases/latest).
 2. Double-click the installer to install for your user account (no administrator rights required, fixed location `%LOCALAPPDATA%\Programs\GCPCreditMonitor`, 64-bit Windows 10/11).
    - If Windows SmartScreen appears, click **`More info` → `Run anyway`** (this unsigned open-source build is compiled directly from this repository).
    - Creates a **Start Menu** shortcut by default, with optional **Desktop** shortcut and **Launch on finish** checkboxes.
@@ -60,7 +60,7 @@ Check installed version:
 
 ```powershell
 python widget.py --version
-# gcp-credit-monitor 1.2.1
+# gcp-credit-monitor 1.2.2
 ```
 
 ## Initial Configuration (Free Tier · Direct Links)

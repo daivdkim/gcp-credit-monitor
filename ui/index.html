@@ -22,8 +22,8 @@
     line-height: 1.4;
     font-optical-sizing: auto;
     font-feature-settings: "cv01" 1, "ss03" 1, "cv05" 1, "calt" 1;
-    -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: auto;
+    text-rendering: auto;
     user-select: none;
     overflow: hidden;
   }
@@ -115,9 +115,9 @@
 
   .header-title {
     font-size: 13px;
-    font-weight: 560;
+    font-weight: 600;
     color: var(--text-title);
-    letter-spacing: -0.015em;
+    letter-spacing: -0.01em;
     white-space: nowrap;
   }
 
@@ -357,13 +357,13 @@
   }
   .credit-name {
     font-size: 12.5px;
-    font-weight: 560;
+    font-weight: 600;
     line-height: 1.2;
     color: var(--text-title);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.01em;
     transition: color 130ms var(--ease);
   }
   .credit-name-btn:hover .credit-name {
@@ -377,10 +377,10 @@
     padding: 0 5px 0 7px;
     border-radius: 5px;
     background: rgba(94, 106, 210, 0.10);
-    color: var(--accent);
+    color: var(--accent-text);
     font-family: var(--font-sans);
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 700;
     line-height: 1;
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1, "lnum" 1;
@@ -441,7 +441,7 @@
     background: var(--bg-base);
     font-family: var(--font-mono);
     font-size: 11px;
-    font-weight: 520;
+    font-weight: 500;
     color: var(--text-muted);
     flex-shrink: 0;
     font-variant-numeric: tabular-nums;
@@ -467,9 +467,9 @@
   }
   .hero-amount {
     font-size: 29px;
-    font-weight: 650;
+    font-weight: 700;
     line-height: 1.1;
-    letter-spacing: -0.04em;
+    letter-spacing: -0.03em;
     font-variation-settings: "opsz" 32;
     color: var(--text-title);
     font-variant-numeric: tabular-nums;
@@ -478,7 +478,7 @@
   .orig-amount {
     font-family: var(--font-mono);
     font-size: 12px;
-    font-weight: 450;
+    font-weight: 500;
     color: var(--text-faint);
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
@@ -563,15 +563,15 @@
     min-width: 0;
   }
   .prop-label {
-    font-size: 11.5px;
-    font-weight: 480;
+    font-size: 12px;
+    font-weight: 500;
     color: var(--text-faint);
     letter-spacing: -0.005em;
   }
   .prop-val {
     font-family: var(--font-mono);
     font-size: 13px;
-    font-weight: 580;
+    font-weight: 600;
     letter-spacing: -0.01em;
     color: var(--text-title);
     font-variant-numeric: tabular-nums;
@@ -593,15 +593,47 @@
     align-items: center;
     gap: 5px;
     font-size: 12.5px;
-    font-weight: 600;
+    font-weight: 700;
     color: var(--text-title);
-    letter-spacing: -0.015em;
+    letter-spacing: -0.01em;
   }
   .vertex-title svg {
     width: 16px;
     height: 16px;
     flex-shrink: 0;
     shape-rendering: geometricPrecision;
+  }
+  .vertex-head-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .quota-link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 22px;
+    padding: 0 6px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--accent-text);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  }
+  .quota-link-btn svg {
+    width: 11px;
+    height: 11px;
+    flex-shrink: 0;
+  }
+  .quota-link-btn:hover {
+    background: var(--bg-sub);
+    color: var(--accent-dark);
   }
 
   .token-chips {
@@ -627,9 +659,9 @@
   .chip-key {
     font-family: var(--font-mono);
     font-size: 11px;
-    font-weight: 550;
+    font-weight: 600;
     color: var(--text-faint);
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
   }
   .chip-val {
     font-family: var(--font-mono);
@@ -653,8 +685,8 @@
     gap: 5px;
   }
   .cost-lbl {
-    font-size: 11.5px;
-    font-weight: 480;
+    font-size: 12px;
+    font-weight: 500;
     color: var(--text-faint);
   }
   .cost-val {
@@ -689,9 +721,9 @@
     border: 1px solid var(--border-soft);
     font-family: var(--font-mono);
     font-size: 11.5px;
-    font-weight: 520;
+    font-weight: 500;
     letter-spacing: -0.01em;
-    color: var(--text-body);
+    color: var(--text-title);
     max-width: 204px;
     white-space: nowrap;
     overflow: hidden;
@@ -712,7 +744,7 @@
   .model-cost {
     font-family: var(--font-mono);
     font-size: 11.5px;
-    font-weight: 480;
+    font-weight: 500;
     color: var(--text-faint);
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1, "cv08" 1;
@@ -756,8 +788,8 @@
   }
   .footer-meta {
     font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 480;
+    font-size: 11.5px;
+    font-weight: 500;
     letter-spacing: 0.01em;
     color: var(--text-faint);
     font-variant-numeric: tabular-nums;
@@ -772,10 +804,10 @@
     border-radius: 5px;
     border: 1px solid transparent;
     background: transparent;
-    color: var(--accent);
+    color: var(--accent-text);
     font-family: var(--font-sans);
-    font-size: 11.5px;
-    font-weight: 560;
+    font-size: 12px;
+    font-weight: 600;
     cursor: pointer;
     transition: background 130ms var(--ease), color 130ms var(--ease);
   }
@@ -1946,7 +1978,15 @@
             </svg>
             <span data-i18n="vertex_title">Vertex AI 실시간</span>
           </span>
-          <span class="status-pill" id="vertexPill" style="display:none;"><span class="dot"></span><span id="vertexBadge"></span></span>
+          <div class="vertex-head-right">
+            <span class="status-pill" id="vertexPill" style="display:none;"><span class="dot"></span><span id="vertexBadge"></span></span>
+            <button type="button" class="quota-link-btn" id="btnQuotas" data-tip="Vertex AI 할당량(한도) 확인" data-i18n-tip="tip_quotas">
+              <span data-i18n="btn_quotas">한도</span>
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 11L11.5 4.5M6.5 4.5h5v5"/>
+              </svg>
+            </button>
+          </div>
         </div>
 
         <div class="token-chips">
@@ -2308,6 +2348,8 @@
       vertex_title: "Vertex AI 실시간",
       lbl_vertex_today: "오늘 추정",
       lbl_vertex_1h: "최근 1시간",
+      btn_quotas: "한도",
+      tip_quotas: "Vertex AI 할당량(한도) 확인",
       btn_console: "콘솔",
       status_error: "오류",
       error_prefix: "오류: ",
@@ -2404,6 +2446,8 @@
       vertex_title: "Vertex AI Live",
       lbl_vertex_today: "Est. Today",
       lbl_vertex_1h: "Last 1h",
+      btn_quotas: "Quotas",
+      tip_quotas: "Check Vertex AI Quotas & Limits",
       btn_console: "Console",
       status_error: "ERR",
       error_prefix: "Error: ",
@@ -3256,6 +3300,7 @@
   $("btnHide").addEventListener("click", () => api() && api().hide_to_tray());
   $("btnClose").addEventListener("click", () => api() && api().quit_app());
   $("btnConsole").addEventListener("click", () => api() && api().open_console("billing"));
+  $("btnQuotas").addEventListener("click", () => api() && api().open_console("quotas"));
   $("btnUpdateDownload").addEventListener("click", () => api() && api().open_update_url && api().open_update_url());
   $("btnUpdateDismiss").addEventListener("click", () => {
     const ver = (currentState && currentState.update && currentState.update.version) || "";

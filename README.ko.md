@@ -2,7 +2,7 @@
 
 [English](README.md) | **한국어**
 
-[![Version](https://img.shields.io/badge/version-1.2.1-5E6AD2.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.2.2-5E6AD2.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-4CB782.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D6.svg)](https://www.microsoft.com/windows)
@@ -20,7 +20,7 @@ BigQuery 결제 내보내기로 **Google Cloud(GCP) 크레딧 잔액**을, Cloud
 
 ### 방법 1: 설치 프로그램(`setup.exe`)으로 설치 (일반 사용자 추천)
 
-1. [Releases 페이지](https://github.com/daivdkim/gcp-credit-monitor/releases/latest)에서 **`GCP-Credit-Monitor-v1.2.1-setup.exe`** 를 내려받습니다.
+1. [Releases 페이지](https://github.com/daivdkim/gcp-credit-monitor/releases/latest)에서 **`GCP-Credit-Monitor-v1.2.2-setup.exe`** 를 내려받습니다.
 2. 설치 파일을 더블클릭하면 관리자 권한 없이 현재 사용자 계정의 `%LOCALAPPDATA%\Programs\GCPCreditMonitor` 경로에 설치됩니다(64비트 Windows 10/11 전용).
    - Windows SmartScreen 경고가 뜨면 **`추가 정보` → `실행`** 을 눌러 주세요. (오픈소스 무료 배포 파일이라 코드 서명이 없습니다.)
    - **시작 메뉴** 바로가기는 기본으로 만들어지며, **바탕화면 바로가기**와 **설치 후 바로 실행**은 선택할 수 있습니다.
@@ -60,7 +60,7 @@ pip install -r requirements.txt
 
 ```powershell
 python widget.py --version
-# gcp-credit-monitor 1.2.1
+# gcp-credit-monitor 1.2.2
 ```
 
 ## 초기 설정 (추가 요금 ₩0 · 링크 바로가기)

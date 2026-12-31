@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2] - 2027-01-01
+
+### Added
+- **Monthly Credit Renewal Alerts (Tray & Taskbar)**: added a 1-time Windows toast notification via `pystray` (`renewal_reminder.notified_date` persisted in `config.json`), a subtle orange notification dot on the taskbar strip icon, a tooltip reminder line, and a dynamic `Get Credits CSV (Renewal) ↗` entry in both tray and taskbar right-click menus when renewal is due.
+- **Vertex AI Quotas Link**: added `build_console_url(cfg, page="quotas")` (`project` + `authuser`, auto-derived from `bq_table` when `project_id` is empty), a compact `Quotas ↗` / `한도 ↗` button in the Vertex AI header, and matching tray/taskbar right-click menu items.
+
+### Improved
+- **96-DPI ClearType Sharpness**: switched Korean fallback from unhinted CFF `Noto Sans KR` to ClearType-hinted `Malgun Gothic` (`ui/tokens.css`), restored `-webkit-font-smoothing: auto`, converted fractional weights (`450`–`650`) to clean integers (`500`/`600`/`700`), strengthened secondary/link contrast (`#45464E` / `#2B2C32` / `#4550C4`), and bumped small labels and links to `12px` (`11.5px` footer).
+
 ## [1.2.1] - 2026-12-29
 
 ### Fixed

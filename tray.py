@@ -56,6 +56,8 @@ class TrayController:
         on_open_console: Callable[[], None],
         on_quit: Callable[[], None],
         on_open_update: Callable[[], None] | None = None,
+        on_open_credits_console: Callable[[], None] | None = None,
+        on_open_quotas: Callable[[], None] | None = None,
     ) -> None:
         self._dispatch = ui_dispatch
         self._on_toggle_visible = on_toggle_visible
@@ -65,9 +67,12 @@ class TrayController:
         self._on_open_console = on_open_console
         self._on_quit = on_quit
         self._on_open_update = on_open_update
+        self._on_open_credits_console = on_open_credits_console
+        self._on_open_quotas = on_open_quotas
         self._icon = None
         self._lang = "ko"
         self._update_version = ""
+        self._renewal_due = False
 
     def set_language(self, lang: str) -> None:
         self._lang = "en" if str(lang or "ko").strip().lower() == "en" else "ko"
@@ -94,6 +99,11 @@ class TrayController:
                 lambda _icon, _item: self._on_open_update and self._dispatch(self._on_open_update),
                 visible=lambda _item: bool(self._update_version and self._on_open_update is not None),
             ),
+            pystray.MenuItem(
+                lambda _item: self._lbl("크레딧 CSV 받기 (갱신 확인) ↗", "Get Credits CSV (Renewal) ↗"),
+                lambda _icon, _item: self._on_open_credits_console and self._dispatch(self._on_open_credits_console),
+                visible=lambda _item: bool(self._renewal_due and self._on_open_credits_console is not None),
+            ),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(
                 lambda _item: self._lbl("위젯 보이기/숨기기", "Show / Hide Widget"),
@@ -116,6 +126,11 @@ class TrayController:
             pystray.MenuItem(
                 lambda _item: self._lbl("GCP 결제 콘솔 열기", "Open GCP Billing Console"),
                 lambda _icon, _item: self._dispatch(self._on_open_console),
+            ),
+            pystray.MenuItem(
+                lambda _item: self._lbl("Vertex AI 한도(할당량) 확인 ↗", "Check Vertex AI Quotas ↗"),
+                lambda _icon, _item: self._on_open_quotas and self._dispatch(self._on_open_quotas),
+                visible=lambda _item: self._on_open_quotas is not None,
             ),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(
@@ -170,6 +185,29 @@ class TrayController:
             if self._lang == "en"
             else f"새 버전 v{ver} 출시 — 트레이 메뉴나 위젯에서 다운로드할 수 있습니다."
         )
+        try:
+            self._icon.notify(body, title)
+            return True
+        except Exception:
+            return False
+
+    def set_renewal_due(self, due: bool) -> None:
+        new_due = bool(due)
+        changed = new_due != self._renewal_due
+        self._renewal_due = new_due
+        if changed and self._icon:
+            try:
+                self._icon.update_menu()
+            except Exception:
+                pass
+
+    def notify_renewal(self, message: str, lang: str | None = None) -> bool:
+        body = str(message or "").strip()
+        if not self._icon or not body:
+            return False
+        if lang is not None:
+            self.set_language(lang)
+        title = "GCP Credit Monitor"
         try:
             self._icon.notify(body, title)
             return True
